@@ -72,3 +72,7 @@ The preview is intended for short text and simple code drafts. It shows the actu
 - Read aloud is offered when the browser has a local speech voice. This is playback only, not microphone transcription or server-generated audio.
 - To use a stronger compatible provider in the protected preview, configure server-only `ETHER_HOSTED_BASE_URL` (HTTPS, ending in `/v1` or equivalent), `ETHER_HOSTED_MODEL`, and `ETHER_HOSTED_API_KEY`. The provider must support OpenAI-compatible streaming Chat Completions. The CPU engine is used when the provider fails before sending text; a half-finished reply is never mixed with another model's output. Relevant document excerpts and recent messages can be sent to the configured provider; the user interface discloses this.
 - Image generation, image understanding, full voice input, and production capacity and authentication are still separate from this preview. Kernel's current default is unchanged.
+
+### Quick inference check
+
+From the web workspace, run `node tests/hosted-smoke.mjs` against a running development server on port 4278, or set `ETHER_PREVIEW_URL` for another authorized test server. The suite checks the real streaming route for identity, short facts, basic arithmetic, and a tiny Python function. Passing it does not imply reliable reasoning: the bundled model can still miss simple word problems. For provider-backed deployments, the server falls back to the bundled engine when the configured provider times out before showing text; it won't splice two answers together.

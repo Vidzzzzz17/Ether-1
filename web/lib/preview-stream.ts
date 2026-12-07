@@ -2,11 +2,12 @@ import type { Artifact } from "./types";
 
 export type PreviewReply = { reply: string; artifacts: Artifact[]; route: string[] };
 export type PreviewFrame =
+  | { type: "status"; text: string }
   | { type: "delta"; text: string }
   | { type: "error"; detail: string }
   | { type: "done"; result: PreviewReply };
 
-export async function readPreviewStream(response: Response, onDelta: (text: string) => void): Promise<PreviewReply> {
+export async function readPreviewStream(response: Response, onDelta: (text: string) => void, onStatus?: (text: string) => void): Promise<PreviewReply> {
   if (!response.ok || !response.headers.get("content-type")?.includes("application/x-ndjson")) {
     const result = await response.json();
     if (!response.ok) throw new Error(result.detail || "Could not send this message.");
@@ -26,6 +27,7 @@ export async function readPreviewStream(response: Response, onDelta: (text: stri
         waiting = waiting.slice(index + 1);
         if (!line.trim()) continue;
         const frame = JSON.parse(line) as PreviewFrame;
+        if (frame.type === "status") onStatus?.(frame.text);
         if (frame.type === "delta") onDelta(frame.text);
         if (frame.type === "done") result = frame.result;
         if (frame.type === "error") throw new Error(frame.detail);

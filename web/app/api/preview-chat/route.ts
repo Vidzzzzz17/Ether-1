@@ -111,6 +111,7 @@ export async function POST(request: Request) {
         const emit = (frame: PreviewFrame) => {
           if (!cancel.signal.aborted) controller.enqueue(encoder.encode(JSON.stringify(frame) + "\n"));
         };
+        emit({ type: "status", text: "Preparing the hosted model…" });
         void run(signal, text => emit({ type: "delta", text })).then(
           result => emit({ type: "done", result }),
           error => emit({ type: "error", detail: explain(error) }),

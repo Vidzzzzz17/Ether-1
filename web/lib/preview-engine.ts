@@ -4,7 +4,7 @@ export const BACKEND = "SmolLM2-360M-Instruct";
 const REPOSITORY = "HuggingFaceTB/" + BACKEND;
 const REVISION = "a10cc1512eabd3dde888204e902eca88bddb4951";
 const IDENTITY = "I'm Ether-01, an AI system built by Vidit Sharma and Substrate.";
-const SYSTEM = "You are Ether-01, an AI system built by Vidit Sharma and Substrate. Your underlying model is Hugging Face SmolLM2-360M-Instruct, not trained by Substrate. Chat clearly and concisely. If asked to write code, use fenced Markdown. If unsure, say so.";
+const SYSTEM = "You are a helpful assistant. Answer the question directly and accurately. If unsure, say so.";
 const ID = /^(?:test:\s*)?(?:(?:who|what) are you|are (?:you|this|the) ether[\s‑-]*0?1|whose model is this|who (?:made|built|created|developed) (?:you|this model|ether[\s‑-]*0?1)|(?:what|which) model (?:is this|are you|are you using|do you use))[?.!]*$/i;
 
 type Turn = { role: "user" | "assistant"; content: string };

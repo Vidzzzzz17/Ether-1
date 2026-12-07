@@ -126,3 +126,44 @@ class QwenPipelineTest(unittest.TestCase):
             else httpx.Response(429,headers={"Retry-After":"12"}))
         self.assertEqual(response.status_code,429)
         self.assertEqual(response.headers.get("retry-after"),"12")
+
+    def test_review_cannot_drop_or_empty_one_of_several_canvas_artifacts(self):
+        python = "```python\ndef add(x, y):\n    return x + y\n```"
+        sql = "```sql\nSELECT 1;\n```"
+        both_languages = f"Implementation and query:\n{python}\n{sql}"
+        python_test = "```python\nassert add(1, 2) == 3\n```"
+        cases = [
+            (both_languages, python, ["python", "sql"]),
+            (both_languages, python + "\n```sql\n \n```", ["python", "sql"]),
+            (both_languages, python + "\n" + python, ["python", "sql"]),
+            (python + "\n" + python_test, python, ["python", "python"]),
+        ]
+        for draft, review, languages in cases:
+            with self.subTest(review=review, languages=languages):
+                def model(body):
+                    if body["model"] == ROUTER:
+                        return '{"route":"code","review":true}'
+                    return draft if body["model"] == CODER else review
+                response, calls = self.invoke("Write some Python and SQL.", model, service=True,
+                                              authorization="Bearer " + TOKEN)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(len(calls), 3)
+                payload = response.json()
+                self.assertEqual(payload["reply"], draft)
+                self.assertEqual([a["language"] for a in payload["artifacts"]], languages)
+                self.assertIn("Review · kept specialist draft after validation", payload["route"])
+
+    def test_review_can_fix_syntax_and_use_an_equivalent_language_label(self):
+        def model(body):
+            if body["model"] == ROUTER:
+                return '{"route":"code","review":true}'
+            if body["model"] == CODER:
+                return "```python\ndef f(:\n    return 1\n```"
+            return "```py\ndef f():\n    return 1\n```"
+        response, calls = self.invoke("Write a Python function.", model)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(calls), 3)
+        payload = response.json()
+        self.assertIn("def f()", payload["reply"])
+        self.assertIn("Review · " + GENERAL, payload["route"])
+        self.assertIn("Python syntax · parsed, not executed", payload["route"])

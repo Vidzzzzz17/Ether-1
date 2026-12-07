@@ -5,3 +5,21 @@
 .model-select{height:28px;max-width:125px;border:1px solid #e7e8e1;border-radius:8px;background:#fff;color:#68705f;font-size:8px;padding:0 6px;outline:0}.model-select:focus{border-color:#aeb7a4}
 .route-trace{margin-top:9px;color:#92948b;font-size:9px;line-height:1.55;letter-spacing:.01em}
 
+
+.canvas-export{margin-top:14px}
+.canvas-export-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.canvas-export-buttons .download-button{margin:0;font-size:12px;min-height:36px}
+.canvas-export-buttons .download-button:disabled{opacity:.55;cursor:default}
+.canvas-export-status{min-height:1.25em;color:var(--green-dark);font-size:12px}
+@media(max-width:900px){
+  .show-mobile-canvas .chat-column{display:none}
+  .show-mobile-canvas .canvas-column{display:flex;grid-column:2;min-width:0;min-height:0}
+  .show-mobile-canvas .canvas-content{padding:16px}
+  .show-mobile-canvas .canvas-close,.show-mobile-canvas .canvas-export-buttons .download-button{min-height:44px}
+  .show-mobile-canvas .canvas-close{min-width:44px}
+}
+@media(max-width:520px){
+  .app-shell{grid-template-columns:minmax(0,1fr)}
+  .chat-column{min-height:0}
+  .show-mobile-canvas .canvas-column{grid-column:1}
+}

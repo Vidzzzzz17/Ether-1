@@ -63,3 +63,16 @@ Provider keys never enter the browser bundle. Keep Vercel Deployment Protection 
 | Stronger chat and image providers | Implemented adapters. Provider contracts can be tested with fixtures, but no external provider has been connected or verified in the protected preview. |
 | Vision, hosted STT/TTS, public reliability | Not verified as part of the Next.js preview. |
 | Kernel integration | Not switched. Verify a stronger model and its behavior before deciding on the default. |
+
+## Authenticated pilot (off by default)
+
+The web app has an opt-in pilot path for a future non-preview deployment. The protected preview still works as before. The pilot verifies a Supabase user session server-side, checks enrollment, and atomically reserves an attempted request against shared database limits. Direct API calls without authentication, enrollment, or a working quota check never reach either model provider.
+
+To stage the pilot, without changing Kernel:
+1. Use an Ether-01 Supabase project. Apply the existing workspace schema and storage policies if needed, then `supabase/migrations/20261207000000_ether_inference_access.sql`. Do not apply this to Kernel by default.
+2. Set the matching public Supabase URL and publishable key in the web project; put `ETHER_QUOTA_SERVICE_ROLE_KEY` only in the web project's server environment. The quota function is executable by the service role, not by browser roles. Never paste the key into chat or repository source.
+3. Enroll explicit test user IDs with an admin SQL session, for example: `insert into ether_private.inference_access (user_id) values ('<actual-user-uuid>');`. Revoke by updating `enabled` to false. User IDs come from verified sessions, never from request bodies.
+4. Verify real sign-in and model calls in a staging deployment, then explicitly enable `ETHER_ENABLE_AUTHENTICATED_PILOT=1` for the intended environment. The pilot should stay opt-in until the provider and rollout are approved.
+5. Verify unauthorized, unenrolled, accepted, capped, and failed quota cases end to end before sending a public link. Confirm provider spending separately. The migration caps text at 30 attempts/user and 180 attempts overall per UTC hour, and images at 3/user and 12 overall. Attempts count even when a provider fails. These are throttles, not a guarantee of provider pricing or charges.
+
+Limits are shared across instances. The quota table holds account identifiers, hour buckets, and counters; it does not store prompts, transcripts, or provider keys. The current production aliases and Kernel must not be changed as part of creating a test build.

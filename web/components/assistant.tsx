@@ -58,10 +58,10 @@ export function Assistant({ hostedPreview = false, previewImage = false }: { hos
     const retry=hostedPreview&&last?.role==="user"&&last.content===prompt;
     const context=retry?messages.slice(0,-1):messages;
     try{if(!retry)await saveMessage(current,"user",prompt||"[Audio attachment]");if(supabase&&messages.length===0&&prompt){await supabase.from("conversations").update({title:prompt.slice(0,70),updated_at:new Date().toISOString()}).eq("id",current);setConversations(rows=>rows.map(row=>row.id===current?{...row,title:prompt.slice(0,70)}:row));}const form=new FormData();form.append("message",prompt);form.append("intent",intent);form.append("history",JSON.stringify(messages.slice(-12).map(m=>({role:m.role,content:m.content}))));if(attached)form.append("file",attached);
-      const api=process.env.NEXT_PUBLIC_API_URL||"http://127.0.0.1:8000";const headers:HeadersInit={};if(supabase){const {data:{session}}=await supabase.auth.getSession();if(!session)throw new Error("Your session expired. Please sign in again.");headers.Authorization=`Bearer ${session.access_token}`;}const response=hostedPreview && intent==="image"
-        ? await fetch("/api/preview-image",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify({message:prompt})})
+      const api=process.env.NEXT_PUBLIC_API_URL||"http://127.0.0.1:8000";const headers:Record<string,string>={};if(supabase){const {data:{session}}=await supabase.auth.getSession();if(!session)throw new Error("Your session expired. Please sign in again.");headers.Authorization=`Bearer ${session.access_token}`;}const response=hostedPreview && intent==="image"
+        ? await fetch("/api/preview-image",{method:"POST",signal:controller.signal,headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({message:prompt})})
         : hostedPreview
-        ? await fetch("/api/preview-chat",{method:"POST",headers:{"Content-Type":"application/json"},
+        ? await fetch("/api/preview-chat",{method:"POST",headers:{...headers,"Content-Type":"application/json"},
           signal:controller.signal,body:JSON.stringify({message:prompt,stream:true,history:context.slice(-8).map(m=>({role:m.role,content:m.content.slice(0,1200)})),
             ...(attached ? {document:{name:attached.name,text:await attached.text()}} : {})})})
         : await fetch(`${api}/api/v1/chat`,{method:"POST",headers,body:form});const result=await readPreviewStream(response, value=>setPartial(current=>current+value),setStage);const saved=await saveMessage(current,"assistant",result.reply,result.artifacts||[],result.route||[]);const first=(result.artifacts||[])[0];if(first){setActive({artifact:first,messageId:saved.id});setEdited(first.content||"");}

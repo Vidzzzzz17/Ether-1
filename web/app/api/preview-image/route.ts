@@ -1,3 +1,4 @@
+import { pilotConfigured, requireInferenceAccess } from "@/lib/inference-access";
 import { previewEnabled, samePreviewOrigin } from "@/lib/preview-access";
 import { createPreviewImage, imageProvider } from "@/lib/preview-image";
 
@@ -9,7 +10,7 @@ let lastStart = 0;
 let running = false;
 
 export async function POST(request: Request) {
-  if (!previewEnabled() || !imageProvider()) return fail(404, "Image generation is not connected.");
+  if ((!previewEnabled() && !pilotConfigured()) || !imageProvider()) return fail(404, "Image generation is not connected.");
   if (!samePreviewOrigin(request)) return fail(403, "Send the request from the Ether-01 preview.");
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail(415, "Expected a JSON request.");
   const reader = request.body?.getReader();
@@ -28,7 +29,9 @@ export async function POST(request: Request) {
     prompt = typeof payload?.message === "string" ? payload.message.trim() : "";
   } catch { return fail(400, "Describe an image."); }
   if (!prompt || prompt.length > 1000) return fail(400, "Use a description of 1 to 1,000 characters.");
-  if (running || Date.now()-lastStart < 15_000) return fail(429, "The image service is busy. Try again shortly.");
+  const access=await requireInferenceAccess(request,"image");
+  if ("response" in access) return access.response;
+  if (running || (access.mode==="preview" && Date.now()-lastStart < 15_000)) return fail(429, "The image service is busy. Try again shortly.");
   running = true;
   lastStart = Date.now();
   try {

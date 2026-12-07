@@ -1,3 +1,4 @@
+import { pilotConfigured, requireInferenceAccess } from "@/lib/inference-access";
 import { previewEnabled, samePreviewOrigin } from "@/lib/preview-access";
 import { PreviewBusy, builtInIdentity } from "@/lib/preview-engine";
 import { answer, configuredBackend } from "@/lib/preview-provider";
@@ -29,7 +30,7 @@ const fail = (status: number, detail: string) => Response.json({ detail }, { sta
 export async function POST(request: Request) {
   // Vercel Deployment Protection covers preview deployments. Do not expose the
   // test backend at the public production alias. Loopback dev is for testing.
-  if (!previewEnabled()) return fail(404, "Preview only.");
+  if (!previewEnabled() && !pilotConfigured()) return fail(404, "Hosted chat is not enabled.");
   if (!samePreviewOrigin(request)) return fail(403, "Send the message from the Ether-01 preview.");
   if (!request.headers.get("content-type")?.startsWith("application/json"))
     return fail(415, "Send a JSON chat request.");
@@ -54,8 +55,10 @@ export async function POST(request: Request) {
   const message = typeof payload.message === "string" ? payload.message.trim() : "";
   if (!message) return fail(400, "Enter a message.");
   if (message.length > 2200) return fail(413, "The preview accepts up to 2,200 characters per message.");
+  const access=await requireInferenceAccess(request,"chat");
+  if ("response" in access) return access.response;
   const id = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() || "preview";
-  if (!allow(id)) return fail(429, "The preview has a short per-minute limit. Try again in a minute.");
+  if (access.mode==="preview" && !allow(id)) return fail(429, "The preview has a short per-minute limit. Try again in a minute.");
   const identity = !payload.document && builtInIdentity(message, configuredBackend());
   if (identity) return Response.json({ reply: identity, artifacts: [], route: ["Ether-01 · Built-in identity"] });
   const turns = Array.isArray(payload.history) ? payload.history.slice(-8).flatMap(turn =>

@@ -78,3 +78,5 @@ The preview is intended for short text and simple code drafts. It shows the actu
 From the web workspace, run `node tests/hosted-smoke.mjs` against a running development server on port 4278, or set `ETHER_PREVIEW_URL` for another authorized test server. The suite checks the real streaming route for identity, short facts, basic arithmetic, and a tiny Python function. Passing it does not imply reliable reasoning: the bundled model can still miss simple word problems. For provider-backed deployments, the server falls back to the bundled engine when the configured provider times out before showing text; it won't splice two answers together.
 
 See [the architecture and verification map](docs/ARCHITECTURE.md) for the browser, server, inference providers, and the separate FastAPI runtime.
+
+The [authenticated pilot setup](docs/ARCHITECTURE.md#authenticated-pilot-off-by-default) is opt-in and not deployed live. It includes per-user and shared request limits.

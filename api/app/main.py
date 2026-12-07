@@ -1,6 +1,6 @@
 import json
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
-import httpx
+from .handlers.text import ModelUnavailable
 from fastapi.middleware.cors import CORSMiddleware
 from .auth import require_user
 from .config import get_settings
@@ -23,6 +23,8 @@ async def chat(authorization: str|None=Header(default=None),message: str=Form(de
     except ValueError:raise HTTPException(status_code=422,detail="History must be a JSON array.")
     routed=detect_intent(message,intent,file)
     try:return await handle_chat(message.strip(),routed,parsed_history,file)
+    except ModelUnavailable as exc:
+        headers = {"Retry-After": exc.retry_after} if exc.retry_after else None
+        raise HTTPException(status_code=exc.status, detail=str(exc), headers=headers) from exc
     except HTTPException:raise
     except Exception as exc:raise HTTPException(status_code=502,detail=str(exc)) from exc
-

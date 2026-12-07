@@ -1,84 +1,45 @@
-# Ether 1 — Kernel's local model pipeline
+# Ether-01
 
-**Substrate** is the organization. **Kernel** is its assistant product. **Ether 1** is the model experience Kernel offers: a local-first orchestrated system that routes work to specialist open-source models and combines their results. Ether 1 is not a claim that several models have been merged into one set of weights.
+Ether-01 is Substrate's assistant pipeline. It routes a request to a text, code, or vision role and calls hosted, OpenAI-compatible models. It does not train or merge model weights. No Ollama installation or on-device language model is required.
 
-## Architecture
+## Hosted inference
 
-- `web/`: Next.js chat, history, and editable Co-work Canvas.
-- `api/`: FastAPI local runtime. It plans tasks with a router model, sends them to specialist roles, and synthesizes a final answer.
-- Ollama-compatible runtime: hosts local text, code, vision, router, and synthesis models on each user's computer.
-- Optional local modality adapters: faster-whisper for transcription; an HTTP speech service for TTS; an OpenAI-compatible image endpoint for image generation.
-- Vercel hosts the web interface. Inference is intended to run on the user's computer.
+The default adapter uses OVHcloud's HTTPS endpoint and Mistral Small 3.2. The anonymous endpoint is suitable for light testing only: [OVHcloud documents a shared limit of two requests per minute, per IP and model](https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-getting-started). An upstream rate limit is returned as HTTP 429 with `Retry-After`; Ether-01 does not retry in the background or substitute a canned answer.
 
-The first pipeline includes text, code, image understanding and generation, and speech input/output. The user selects a task mode when useful (such as Image); Ether 1 selects model roles automatically. The route trace on each answer reports the roles used.
+- `LLM_BASE_URL`: server-side HTTPS URL ending in `/v1` or the provider's equivalent. Do not include `/chat/completions`, credentials, or query parameters in this URL.
+- `LLM_API_KEY`: server-side key for authenticated providers. Leave it empty for the OVHcloud anonymous demo. Never give a provider key to the browser.
+- `TEXT_MODEL`, `CODE_MODEL`, `VISION_MODEL`: exact hosted model IDs. The defaults share the same hosted model; different role IDs can be configured.
+- `ROUTING_MODE=direct`: Ether-01 selects a role with built-in rules and uses one inference call for a normal chat turn. This is the default for the low-quota preview.
+- `ROUTING_MODE=specialist`: optional hosted planning and synthesis using `ROUTER_MODEL` and `COMBINER_MODEL`. This makes multiple calls and requires sufficient quota and models that support the planner's JSON output.
 
-## Model roles
+## Try it locally without local inference
 
-The default role lineup is configurable in `api/.env`:
-
-| Role | Default | Work |
-| --- | --- | --- |
-| Router | `qwen2.5:3b` | Selects specialist steps for a prompt |
-| Text | `qwen2.5:7b` | General writing and reasoning |
-| Code | `qwen2.5-coder:7b` | Programming and code artefacts |
-| Vision | `qwen2.5vl:7b` | Interprets attached images |
-| Combiner | `qwen2.5:7b` | Combines specialist results into the user-facing response |
-| Image generation | `FLUX.1-schnell` | Image-generation service role; configure its endpoint separately |
-| Speech recognition | faster-whisper `base` | Transcribes local audio |
-| Speech synthesis | `Kokoro` | Speech service role; configure its endpoint separately |
-
-These are replaceable defaults, not a fixed or fused Ether 1 model. The runtime currently calls text/vision/code/router roles through Ollama's OpenAI-compatible chat endpoint. Image generation and speech synthesis need compatible local HTTP services configured below. Whisper can run inside the API process.
-
-## Run locally
-
-1. Install Ollama and download the default language models on the computer that will run Ether 1:
-
-```sh
-ollama pull qwen2.5:3b
-ollama pull qwen2.5:7b
-ollama pull qwen2.5-coder:7b
-ollama pull qwen2.5vl:7b
-```
-
-2. Copy `api/.env.example` to `api/.env`. For a personal local session, set `AUTH_MODE=local`. Keep the API bound to `127.0.0.1` and set `CORS_ORIGINS` to the exact UI origin.
-
-3. Start the API:
+The local API is only a web server; model inference still happens at the hosted provider.
 
 ```sh
 cd api
 python -m venv .venv
-# Activate the virtual environment, then:
+# Activate the virtual environment for your shell.
 pip install -e .
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+AUTH_MODE=local python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-4. Start the web app in another terminal:
+In a second terminal, test the API:
 
 ```sh
-cd web
-npm install
-npm run dev
+curl --fail-with-body -F 'intent=text' -F 'message=What is 19 + 23?' http://127.0.0.1:8000/api/v1/chat
 ```
 
-Open `http://localhost:3000`. With Supabase unconfigured, conversations stay in that browser's local storage. Supabase sign-in and cloud history are optional; see `supabase/schema.sql` if you choose to configure them.
+For the web client, run `npm ci && npm run dev` from `web/`. Use `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000` for this loopback test. In the browser, conversations can remain local, but prompts and included history are sent to the chosen inference provider.
 
-## Modality services
+Run the API contract tests with `python -m unittest discover -s tests -v` from `api/`.
 
-- **Speech recognition:** install the API's `audio` extra and set `WHISPER_MODEL=base` or `small` to run faster-whisper locally. Alternatively configure `WHISPER_API_URL` for a local Whisper-compatible transcription service.
-- **Speech synthesis:** configure `TTS_API_URL` for a local service that accepts the submitted text and returns JSON containing a browser-accessible `url` to audio. Set `TTS_MODEL` to the model/service name for the route trace.
-- **Image generation:** configure `IMAGE_API_URL` for a local OpenAI-compatible image endpoint accepting `prompt`, `n`, and `size`, and returning `data[0].url` or `data[0].b64_json`. Set `IMAGE_MODEL` to the model/service name. FLUX.1-schnell is a candidate model, but serving it locally requires a compatible runtime and suitable hardware.
+## Hosted deployment
 
-These adapter settings point to services the user runs locally; the repo does not download or install large model weights automatically.
+Deploy the existing `web` and `api` projects separately. For hosted use, configure a reachable API URL in the web project, set the API's `CORS_ORIGINS` to the exact web origin, and configure matching Supabase authentication in both projects. Keep `AUTH_MODE=supabase` and set `APP_ENV=production` in the hosted API. Local authentication is rejected on Vercel and in non-development environments. Configure provider keys in the API project only. Do not enable public access against a quota intended for brief previews.
 
-## Vercel
+`POST /api/v1/chat` accepts the existing multipart contract: `message`, optional `file`, `intent`, and JSON `history`. It returns a completed JSON reply, artifacts, intent and route trace. It does not stream yet. `GET /api/health` only confirms the server responds, not that hosted generation works. Check a real reply before switching any downstream default.
 
-Import the repository as a Vercel project with root directory `web`. Vercel serves the UI only. Each user runs the FastAPI runtime and models on their own computer; `NEXT_PUBLIC_API_URL` must point to that user's local API, typically `http://127.0.0.1:8000`. Hosted browsers may restrict requests to local-network addresses; deployment behavior depends on browser permissions and network-access policies. Do not deploy `AUTH_MODE=local` on a public API.
+## Optional modalities
 
-## API contract
-
-`POST /api/v1/chat` accepts multipart form data: `message`, optional `file`, optional `intent` (`text`, `image`, or `audio`), and optional JSON `history`. The response contains `reply`, `artifacts`, `intent`, and `route`. The UI renders code, documents, images, and audio in the editable side canvas. `GET /api/health` reports local API availability.
-
-## Scope and next steps
-
-Ether 1 currently orchestrates existing specialist models; it does not train, fine-tune, or merge their weights. The router uses a constrained specialist list and falls back to basic intent rules if the local router is unavailable. Production evolution should add streaming progress, per-role health checks, cancellation/timeouts, resource-aware model loading, and native adapters for popular local image and TTS runtimes.
-
+Image creation, transcription and speech synthesis still use separately configured services (`IMAGE_API_URL`, `WHISPER_API_URL`, `TTS_API_URL`). They are not included by the hosted text preset. Vision requires a vision-capable model. The optional `audio` dependency can run Whisper where the API is hosted if you choose to install it.

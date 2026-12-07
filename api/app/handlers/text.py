@@ -3,7 +3,14 @@ import httpx
 from ..config import get_settings
 from ..schemas import Artifact
 
-SYSTEM = "You are a specialist worker inside Ether 1, a local model pipeline. Follow the task exactly. Return ONLY valid JSON with keys reply (string) and artifacts (array). Artifacts may have type (text|code|document), title, content, and optional language. Create a code artifact when the task asks for code. Do not wrap JSON in markdown fences."
+SYSTEM = "You are a specialist worker inside Ether-01, a hosted assistant pipeline. Follow the task exactly. Return ONLY valid JSON with keys reply (string) and artifacts (array). Artifacts may have type (text|code|document), title, content, and optional language. Create a code artifact when the task asks for code. Do not wrap JSON in markdown fences."
+
+class ModelUnavailable(RuntimeError):
+    def __init__(self, status: int, message: str, retry_after: str | None = None):
+        super().__init__(message)
+        self.status = status
+        self.retry_after = retry_after
+
 
 async def generate_text(prompt: str, history: list[dict] | None = None, image: tuple[bytes, str] | None = None, model: str | None = None) -> tuple[str, list[Artifact]]:
     settings = get_settings()
@@ -16,10 +23,22 @@ async def generate_text(prompt: str, history: list[dict] | None = None, image: t
         user_content = [{"type":"text","text":prompt or "Describe this image."},{"type":"image_url","image_url":{"url":f"data:{image[1]};base64,{encoded}"}}]
     messages.append({"role":"user","content":user_content})
     try:
-        async with httpx.AsyncClient(timeout=90) as client:
-            response = await client.post(settings.llm_base_url.rstrip("/")+"/chat/completions", headers={"Authorization":f"Bearer {settings.llm_api_key}"}, json={"model":model or settings.text_model,"messages":messages,"temperature":0.4})
-            response.raise_for_status(); raw=response.json()["choices"][0]["message"]["content"]
-    except (httpx.HTTPError,KeyError,IndexError,ValueError) as exc: raise RuntimeError("Text model request failed. Check the configured OpenAI-compatible endpoint.") from exc
+        async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
+            response = await client.post(settings.completion_url, headers=settings.model_headers, json={
+                "model": model or settings.text_model, "messages": messages, "temperature": 0.4,
+                "max_tokens": settings.llm_max_output_tokens,
+            })
+            if response.status_code == 429:
+                retry_after = response.headers.get("retry-after", "")
+                raise ModelUnavailable(429, "The hosted model is busy. Try again shortly.", retry_after if retry_after.isdecimal() else "60")
+            response.raise_for_status()
+            raw = response.json()["choices"][0]["message"]["content"]
+            if not isinstance(raw, str) or not raw.strip():
+                raise ValueError("No model text")
+    except httpx.TimeoutException as exc:
+        raise ModelUnavailable(504, "The hosted model took too long to answer. Try again.") from exc
+    except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError) as exc:
+        raise ModelUnavailable(502, "The hosted model didn't return an answer. Check the configured provider.") from exc
     try:
         payload=json.loads(re.sub(r"^```(?:json)?\s*|\s*```$","",raw.strip(),flags=re.I)); reply=str(payload.get("reply","")); artifacts=[]
         for item in payload.get("artifacts",[])[:6]:
@@ -27,4 +46,3 @@ async def generate_text(prompt: str, history: list[dict] | None = None, image: t
                 artifacts.append(Artifact(id=str(uuid.uuid4()),type=item["type"],title=str(item.get("title","Untitled"))[:120],content=str(item.get("content",""))[:50000],language=item.get("language")))
         return reply or raw,artifacts
     except (json.JSONDecodeError,AttributeError,TypeError): return raw,[]
-

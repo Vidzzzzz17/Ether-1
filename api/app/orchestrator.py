@@ -6,13 +6,15 @@ from .config import get_settings
 from .handlers.image import generate_image
 from .handlers.speech import synthesize, transcribe
 from .handlers.text import generate_text
-from .router import plan
+from .router import direct_specialist, plan
 from .schemas import Artifact, ChatResponse, Intent
 
 
 def detect_intent(message: str, requested: str | None, upload: UploadFile | None) -> Intent:
     if upload and (upload.content_type or "").startswith("audio/"):
         return "audio"
+    if requested == "text":
+        return "text"
     if requested in ("image", "audio"):
         return requested  # type: ignore[return-value]
     if any(word in message.lower() for word in ("generate an image", "create an image", "draw ", "make an image")):
@@ -35,8 +37,13 @@ async def handle_chat(message: str, intent: Intent, history: list[dict], upload:
         route.append(f"Speech recognition · {settings.whisper_model or 'local Whisper API'}")
 
     routing_prompt = message + ("\nThe user selected image generation mode; create an image." if intent == "image" else "")
-    steps = await plan(routing_prompt, image_data is not None)
-    route.append(f"Router · {settings.router_model}")
+    direct = settings.routing_mode == "direct"
+    if direct:
+        steps = ["image_generation"] if intent == "image" else [direct_specialist(message, image_data is not None)]
+        route.append("Router · Ether-01 intent rules")
+    else:
+        steps = await plan(routing_prompt, image_data is not None)
+        route.append(f"Router · {settings.router_model}")
     artifacts: list[Artifact] = []
     outputs: list[str] = []
     for specialist in steps:
@@ -62,6 +69,15 @@ async def handle_chat(message: str, intent: Intent, history: list[dict], upload:
             outputs.append(reply)
             artifacts.extend(found)
 
+    if direct:
+        final_reply = outputs[0]
+        if intent == "audio":
+            spoken = await synthesize(final_reply)
+            if spoken:
+                route.append(f"Speech synthesis · {settings.tts_model}")
+                artifacts.append(Artifact(id=str(uuid.uuid4()), type="audio", title="Spoken response", url=spoken))
+        return ChatResponse(reply=final_reply, artifacts=artifacts, intent=intent, route=route)
+
     route.append(f"Response synthesis · {settings.combiner_model}")
     synthesis_prompt = (
         "Answer the user's request using the specialist results below. Make the answer concise and coherent. "
@@ -77,4 +93,3 @@ async def handle_chat(message: str, intent: Intent, history: list[dict], upload:
             route.append(f"Speech synthesis · {settings.tts_model}")
             artifacts.append(Artifact(id=str(uuid.uuid4()), type="audio", title="Spoken response", url=spoken))
     return ChatResponse(reply=final_reply, artifacts=artifacts, intent=intent, route=route)
-

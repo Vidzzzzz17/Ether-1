@@ -1,3 +1,5 @@
+import os
+
 import httpx
 from fastapi import HTTPException
 from .config import get_settings
@@ -6,6 +8,8 @@ async def require_user(authorization: str | None) -> dict:
     settings = get_settings()
     # Explicit opt-in for a user's own machine. Never use this mode on a public server.
     if settings.auth_mode.lower() == "local":
+        if os.environ.get("VERCEL") == "1" or settings.app_env.lower() != "development":
+            raise HTTPException(status_code=503, detail="Local authentication is disabled on hosted deployments.")
         return {"id": "local-user", "is_local": True}
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Sign in to use chat.")
@@ -19,4 +23,3 @@ async def require_user(authorization: str | None) -> dict:
         return response.json()
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=503, detail="Authentication service is temporarily unavailable.") from exc
-

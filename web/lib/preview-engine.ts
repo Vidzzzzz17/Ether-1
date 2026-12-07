@@ -12,9 +12,9 @@ export class PreviewBusy extends Error {}
 let engine: Promise<TextGenerationPipeline> | undefined;
 let busy = false;
 
-export function builtInIdentity(message: string) {
+export function builtInIdentity(message: string, configured = BACKEND) {
   if (!ID.test(message.trim())) return undefined;
-  return IDENTITY + " The preview runs on Hugging Face's open-weight " + BACKEND + ". Substrate built Ether-01, not the model weights.";
+  return IDENTITY + " The configured text backend is " + configured + ". Substrate built Ether-01, not the model weights.";
 }
 
 async function loadEngine() {
@@ -32,12 +32,12 @@ async function loadEngine() {
   })().catch(error => { engine = undefined; throw error; });
 }
 
-export async function generatePreview(message: string, history: Turn[], signal: AbortSignal): Promise<string> {
+export async function generatePreview(message: string, history: Turn[], signal: AbortSignal, onDelta?: (text: string) => void): Promise<string> {
   if (busy) throw new PreviewBusy();
   busy = true;
   try {
     signal.throwIfAborted();
-    const [model, { InterruptableStoppingCriteria }] = await Promise.all([loadEngine(), import("@huggingface/transformers")]);
+    const [model, { InterruptableStoppingCriteria, TextStreamer }] = await Promise.all([loadEngine(), import("@huggingface/transformers")]);
     signal.throwIfAborted();
     const turns: Turn[] = [];
     for (const row of [...history, { role: "user" as const, content: message }]) {
@@ -62,7 +62,12 @@ export async function generatePreview(message: string, history: Turn[], signal: 
     const generationSignal = AbortSignal.any([signal, AbortSignal.timeout(22_000)]);
     generationSignal.addEventListener("abort", abort, { once: true });
     try {
-      const options = { max_new_tokens: 144, do_sample: false, return_full_text: false, stopping_criteria: stopper };
+      const streamer = onDelta && new TextStreamer(model.tokenizer, {
+        skip_prompt: true, skip_special_tokens: true,
+        callback_function: (text: string) => { if (!generationSignal.aborted && text) onDelta(text); },
+      });
+      const options = { max_new_tokens: 144, do_sample: false, return_full_text: false, stopping_criteria: stopper,
+        ...(streamer ? { streamer } : {}) };
       const result = await model(chat(), options);
       generationSignal.throwIfAborted();
       const candidate = Array.isArray(result) ? result[0] : undefined;

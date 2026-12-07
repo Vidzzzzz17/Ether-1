@@ -36,3 +36,28 @@ Tests exercise Qwen provider contracts, routing, mixed turns, syntax checks, inv
 ## Optional no-key OVHcloud smoke test
 
 The free anonymous service is strictly a **loopback development test**: use `AUTH_MODE=local`, `APP_ENV=development`, `QWEN_ALLOW_ANONYMOUS_SMOKE=true` and `QWEN_BASE_URL=https://oai.endpoints.kepler.ai.cloud.ovh.net/v1`. One candidate profile uses `qwen3-vl-30b-a3b` for routing/explanation/review and `Qwen3.8-27B` for code; only text is sent. Anonymous mode is prohibited on Vercel and cannot activate the server-to-server endpoint. OVHcloud's [anonymous quota is two requests per minute per IP and model](https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-getting-started), so even a two-model turn can hit it. Do not use this mode for a public rollout.
+
+## Staging quality smoke tests
+
+With the server's existing `QWEN_SERVICE_TOKEN` provided securely in the
+environment, point the runner at a staging or loopback instance you control:
+
+```sh
+cd api
+ETHER_EVAL_URL=https://your-staging-host.example/api/v1/ether/chat python -m evals.quality --case python
+```
+
+Omit `--case` to run all five synthetic cases: honest attribution, plain-language
+explanation, switching topics after a calculation, Python and Java. Start with
+one case on a free provider to check capacity. The runner makes no retries,
+stops on service errors such as HTTP 429, and reports only outcome, elapsed
+time and checklist failures. Adjust the per-case latency target using
+`--max-seconds` (default 40). Output is one JSON object per case; exit status
+is 0 on pass, 1 for a failed check, or 2 for invalid setup or a blocked run.
+
+This is a smoke test, not a score for overall intelligence or correctness:
+it checks selected answer facts, expected role traces, presence of a code
+artifact and Python syntax. It does not run or compile any model-generated
+code, certify the Java or Python algorithm, or independently prove provider
+model identity. The unit suite also exercises the runner with simulated Qwen
+responses; that does not count as a live baseline.

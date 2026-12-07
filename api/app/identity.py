@@ -10,16 +10,21 @@ OVERVIEW = (
 )
 
 # Match standalone identity questions only. Do not swallow prompts about other
-# models, instructions to translate an identity question, or multi-part tasks.
+# models, instructions to translate an identity question, or unrelated tasks.
 _PRODUCT = r"ether[\s‐‑–—-]*0?1"
 _INTRO = r"(?:please\s+|tell\s+me\s+|just\s+testing\s*[:,.-]?\s*|test\s*[:,.-]?\s*)*"
+_CREATOR_QUESTION = rf"who\s+(?:made|built|created|developed)\s+(?:you|this\s+(?:ai\s+)?model|{_PRODUCT})"
+_MODEL_QUESTION = (
+    r"(?:which|what)\s+(?:ai\s+|language\s+)?model\s+"
+    r"(?:is\s+this|are\s+you(?:\s+(?:using|running(?:\s+on)?))?|do\s+you\s+use)"
+)
 _IDENTITY = re.compile(
     rf"{_INTRO}(?:"
     rf"are\s+(?:you|this|the)\s+(?:really\s+)?{_PRODUCT}"
     rf"|(?:who|what)\s+are\s+you"
-    rf"|(?:which|what)\s+(?:ai\s+|language\s+)?model\s+(?:is\s+this|are\s+you|do\s+you\s+use|are\s+you\s+(?:using|running(?:\s+on)?))"
+    rf"|{_MODEL_QUESTION}"
     rf"|whose\s+(?:ai\s+)?model\s+is\s+this"
-    rf"|who\s+(?:made|built|created|developed)\s+(?:you|this\s+(?:ai\s+)?model|{_PRODUCT})"
+    rf"|{_CREATOR_QUESTION}(?:,?\s+and\s+{_MODEL_QUESTION})?"
     rf")(?:\s*[,;]?\s*please)?[?!\.]*",
     re.IGNORECASE,
 )

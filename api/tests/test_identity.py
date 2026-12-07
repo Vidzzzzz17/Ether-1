@@ -37,12 +37,15 @@ class ModelIdentityTest(unittest.TestCase):
         ]))
         self.assertIn("configured text backend is verified-configured-fixture", response.json()["reply"])
         self.assertIn("built into Ether 01", response.json()["reply"])
+        combined = self.call("Who built you and what model are you using?", handle)
+        self.assertIn("Vidit Sharma and Substrate", combined.json()["reply"])
+        self.assertIn("configured text backend", combined.json()["reply"])
 
     def test_other_requests_keep_pipeline_behavior(self):
         handle = AsyncMock(return_value=ChatResponse(reply="Regular response", intent="text"))
-        for prompt in ('Translate "Who are you?" to Hindi', "Which model is this? Explain transformers too", "What is RAG?"):
+        for prompt in ('Translate "Who are you?" to Hindi', "Which model is this? Explain transformers too", "What is RAG?", "Who built you and explain how to write a test?"):
             self.assertEqual(self.call(prompt, handle).json()["reply"], "Regular response")
-        self.assertEqual(handle.await_count, 3)
+        self.assertEqual(handle.await_count, 4)
 
     def test_identity_does_not_bypass_hosted_auth(self):
         handle = AsyncMock()

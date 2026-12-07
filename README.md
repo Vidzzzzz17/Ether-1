@@ -43,3 +43,7 @@ Deploy the existing `web` and `api` projects separately. For hosted use, configu
 ## Optional modalities
 
 Image creation, transcription and speech synthesis still use separately configured services (`IMAGE_API_URL`, `WHISPER_API_URL`, `TTS_API_URL`). They are not included by the hosted text preset. Vision requires a vision-capable model. The optional `audio` dependency can run Whisper where the API is hosted if you choose to install it.
+
+## Model identity
+
+For standalone questions such as “Whose model is this?” or “Which model is this?”, the API answers from built-in product metadata even when the hosting provider is rate-limited. It credits Vidit Sharma and Substrate for Ether-01 and distinguishes the configured text backend from the product. This is model identity, not retrieval-augmented generation (RAG).

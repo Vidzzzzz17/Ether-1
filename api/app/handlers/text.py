@@ -1,9 +1,10 @@
 import base64, json, re, uuid
 import httpx
 from ..config import get_settings
+from ..identity import system_identity
 from ..schemas import Artifact
 
-SYSTEM = "You are a specialist worker inside Ether-01, a hosted assistant pipeline. Follow the task exactly. Return ONLY valid JSON with keys reply (string) and artifacts (array). Artifacts may have type (text|code|document), title, content, and optional language. Create a code artifact when the task asks for code. Do not wrap JSON in markdown fences."
+SYSTEM = "Follow the task exactly. Return ONLY valid JSON with keys reply (string) and artifacts (array). Artifacts may have type (text|code|document), title, content, and optional language. Create a code artifact when the task asks for code. Do not wrap JSON in markdown fences."
 
 class ModelUnavailable(RuntimeError):
     def __init__(self, status: int, message: str, retry_after: str | None = None):
@@ -14,7 +15,8 @@ class ModelUnavailable(RuntimeError):
 
 async def generate_text(prompt: str, history: list[dict] | None = None, image: tuple[bytes, str] | None = None, model: str | None = None) -> tuple[str, list[Artifact]]:
     settings = get_settings()
-    messages = [{"role": "system", "content": SYSTEM}]
+    model_id = model or settings.text_model
+    messages = [{"role": "system", "content": f"{system_identity(model_id)} {SYSTEM}"}]
     for item in (history or [])[-12:]:
         if item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str): messages.append({"role": item["role"], "content": item["content"][:8000]})
     user_content: str | list[dict] = prompt
@@ -25,7 +27,7 @@ async def generate_text(prompt: str, history: list[dict] | None = None, image: t
     try:
         async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
             response = await client.post(settings.completion_url, headers=settings.model_headers, json={
-                "model": model or settings.text_model, "messages": messages, "temperature": 0.4,
+                "model": model_id, "messages": messages, "temperature": 0.4,
                 "max_tokens": settings.llm_max_output_tokens,
             })
             if response.status_code == 429:

@@ -4,10 +4,11 @@ from .handlers.text import ModelUnavailable
 from fastapi.middleware.cors import CORSMiddleware
 from .auth import require_user
 from .config import get_settings
+from .identity import NAME, identity_answer
 from .orchestrator import detect_intent, handle_chat
 from .schemas import ChatResponse
 
-settings=get_settings();app=FastAPI(title="Ether 1 API",version="0.1.0")
+settings=get_settings();app=FastAPI(title=f"{NAME} API",version="0.1.0")
 app.add_middleware(CORSMiddleware,allow_origins=settings.allowed_origins,allow_credentials=True,allow_methods=["GET","POST","OPTIONS"],allow_headers=["Authorization","Content-Type"])
 
 @app.get("/api/health")
@@ -21,6 +22,10 @@ async def chat(authorization: str|None=Header(default=None),message: str=Form(de
         parsed_history=json.loads(history)
         if not isinstance(parsed_history,list):raise ValueError
     except ValueError:raise HTTPException(status_code=422,detail="History must be a JSON array.")
+    if not file and intent in (None, "text"):
+        identity = identity_answer(message, get_settings().text_model)
+        if identity:
+            return ChatResponse(reply=identity, intent="text", route=["Ether-01 · Built-in identity"])
     routed=detect_intent(message,intent,file)
     try:return await handle_chat(message.strip(),routed,parsed_history,file)
     except ModelUnavailable as exc:

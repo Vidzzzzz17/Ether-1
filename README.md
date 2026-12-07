@@ -47,3 +47,20 @@ Image creation, transcription and speech synthesis still use separately configur
 ## Model identity
 
 For standalone questions such as “Whose model is this?” or “Which model is this?”, the API answers from built-in product metadata even when the hosting provider is rate-limited. It credits Vidit Sharma and Substrate for Ether-01 and distinguishes the configured text backend from the product. This is model identity, not retrieval-augmented generation (RAG).
+
+## Independent hosted preview
+
+The existing Ether-01 web app includes a protected text preview. Its same-origin Node route runs [Hugging Face SmolLM2-360M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct) on server CPU with pinned open weights. No provider key or Ollama is used for this route. It is enabled only in Vercel preview deployments (which must retain Deployment Protection) and loopback development; the production alias cannot use it. The preview therefore does not change the separate Kernel project or replace the Python specialist service.
+
+The preview is intended for short text and simple code drafts. It shows the actual backend and uses the existing Canvas for fenced code. It stores guest conversations in the browser. The first reply can take longer while the server loads model files. The lightweight model is not a reliability or quality substitute for a larger hosted provider.
+
+### What is still separate
+
+| Area | Status |
+| --- | --- |
+| Built-in identity and creator attribution | Available independently of model inference. |
+| Keyless hosted text preview | Server CPU engine, bounded input, history window, and rate limit; no local model download. |
+| Full hosted specialist pipeline | Requires configured model provider (with enough quota) and hosted authentication. Anonymous OVHcloud can return rate-limit errors. |
+| Image, vision, speech | Not enabled in the text preview. Configure and verify each separate service before enabling it. |
+| Production readiness | Streaming, sustained load tests, and production auth/configuration are not included in this preview. |
+| RAG and Kernel integration | Not enabled. No documents are retrieved, and Kernel’s default remains unchanged. |

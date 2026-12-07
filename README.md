@@ -36,7 +36,7 @@ Run the API contract tests with `python -m unittest discover -s tests -v` from `
 
 ## Hosted deployment
 
-Deploy the existing `web` and `api` projects separately. For hosted use, configure a reachable API URL in the web project, set the API's `CORS_ORIGINS` to the exact web origin, and configure matching Supabase authentication in both projects. Keep `AUTH_MODE=supabase` and set `APP_ENV=production` in the hosted API. Local authentication is rejected on Vercel and in non-development environments. Configure provider keys in the API project only. Do not enable public access against a quota intended for brief previews.
+Deploy the existing `web` and `api` projects separately. For hosted use, configure a reachable API URL in the web project, set the API's `CORS_ORIGINS` to the exact web origin, and configure matching Supabase authentication in both projects. Keep `AUTH_MODE=supabase` and set `APP_ENV=production` in the hosted API. Local authentication is rejected on Vercel and in non-development environments. For the FastAPI path, configure its provider keys in the API project only. Do not enable public access against a quota intended for brief previews.
 
 `POST /api/v1/chat` accepts the existing multipart contract: `message`, optional `file`, `intent`, and JSON `history`. It returns a completed JSON reply, artifacts, intent and route trace. It does not stream yet. `GET /api/health` only confirms the server responds, not that hosted generation works. Check a real reply before switching any downstream default.
 
@@ -61,8 +61,8 @@ The preview is intended for short text and simple code drafts. It shows the actu
 | Built-in identity and creator attribution | Available independently of model inference. |
 | Keyless hosted text preview | Server CPU engine, bounded input, history window, and rate limit; no local model download. |
 | Full hosted specialist pipeline | Requires configured model provider (with enough quota) and hosted authentication. Anonymous OVHcloud can return rate-limit errors. |
-| Image, vision, speech | Not enabled in the text preview. Configure and verify each separate service before enabling it. |
-| Production readiness | Sustained load tests, and production auth/configuration are not included in this preview. |
+| Image, vision, speech | Browser dictation and local read-aloud are optional. Image generation requires an image provider. Vision and hosted speech remain separate. |
+| Production readiness | Sustained load tests and production auth/configuration are not included in this preview. |
 | RAG and Kernel integration | The web preview can retrieve excerpts from attached text. Kernel’s default remains unchanged. |
 
 ### Preview chat capabilities
@@ -71,8 +71,10 @@ The preview is intended for short text and simple code drafts. It shows the actu
 - Attach one .txt, .md or .csv document up to 48 KB. Ask a question or say “show relevant excerpts.” Ether-01 selects up to three matching passages and includes their file name and line in source cards. This is lightweight RAG, not a vector database. Sources are excerpts supplied to the model, not a claim every answer is correct. The original file is not uploaded to a permanent server library. Open-weight responses are intended only for light preview use.
 - Read aloud is offered when the browser has a local speech voice. This is playback only, not microphone transcription or server-generated audio.
 - To use a stronger compatible provider in the protected preview, configure server-only `ETHER_HOSTED_BASE_URL` (HTTPS, ending in `/v1` or equivalent), `ETHER_HOSTED_MODEL`, and `ETHER_HOSTED_API_KEY`. The provider must support OpenAI-compatible streaming Chat Completions. The CPU engine is used when the provider fails before sending text; a half-finished reply is never mixed with another model's output. Relevant document excerpts and recent messages can be sent to the configured provider; the user interface discloses this.
-- Image generation, image understanding, full voice input, and production capacity and authentication are still separate from this preview. Kernel's current default is unchanged.
+- Browser dictation fills an editable draft after explicit consent. An optional hosted image endpoint can generate a Canvas artifact. Image understanding, hosted voice services, and production capacity and authentication are separate. Kernel's current default is unchanged.
 
 ### Quick inference check
 
 From the web workspace, run `node tests/hosted-smoke.mjs` against a running development server on port 4278, or set `ETHER_PREVIEW_URL` for another authorized test server. The suite checks the real streaming route for identity, short facts, basic arithmetic, and a tiny Python function. Passing it does not imply reliable reasoning: the bundled model can still miss simple word problems. For provider-backed deployments, the server falls back to the bundled engine when the configured provider times out before showing text; it won't splice two answers together.
+
+See [the architecture and verification map](docs/ARCHITECTURE.md) for the browser, server, inference providers, and the separate FastAPI runtime.

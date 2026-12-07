@@ -1,3 +1,4 @@
+import { previewEnabled, samePreviewOrigin } from "@/lib/preview-access";
 import { PreviewBusy, builtInIdentity } from "@/lib/preview-engine";
 import { answer, configuredBackend } from "@/lib/preview-provider";
 import { MAX_SOURCE_BYTES, selectSources } from "@/lib/preview-documents";
@@ -28,17 +29,8 @@ const fail = (status: number, detail: string) => Response.json({ detail }, { sta
 export async function POST(request: Request) {
   // Vercel Deployment Protection covers preview deployments. Do not expose the
   // test backend at the public production alias. Loopback dev is for testing.
-  if (process.env.VERCEL_ENV !== "preview" && process.env.NODE_ENV !== "development")
-    return fail(404, "Preview only.");
-  // Next normalizes request.url to its internal hostname on some deployments.
-  // Match the browser origin to the incoming Host instead.
-  let origin: URL;
-  try { origin = new URL(request.headers.get("origin") ?? ""); }
-  catch { return fail(403, "Send the message from the Ether-01 preview."); }
-  const loopback = process.env.VERCEL !== "1" && ["localhost", "127.0.0.1"].includes(origin.hostname);
-  if (origin.host !== request.headers.get("host") || (origin.protocol !== "https:" && !loopback)
-      || request.headers.get("sec-fetch-site") === "cross-site")
-    return fail(403, "Send the message from the Ether-01 preview.");
+  if (!previewEnabled()) return fail(404, "Preview only.");
+  if (!samePreviewOrigin(request)) return fail(403, "Send the message from the Ether-01 preview.");
   if (!request.headers.get("content-type")?.startsWith("application/json"))
     return fail(415, "Send a JSON chat request.");
   const sizeLimit = 120_000;

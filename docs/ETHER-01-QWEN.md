@@ -12,7 +12,7 @@ Text prompt + bounded chat history
   → Static syntax check for fenced Python; show reply, code, and route in Canvas
 ```
 
-An ordinary question costs two model calls. A reviewed coding answer uses three. Mixed requests use up to four. A failed or malformed routing reply uses intent rules; a failed review keeps the specialist draft and says so in the route. A review that drops nonempty Canvas code blocks or adds Python syntax failures also keeps the original draft. A failed specialist isn't silently replaced with a different family. Python syntax checks only parse the source; no generated code is executed or certified correct. Image, video, and voice are outside this text-only path.
+An ordinary question costs two model calls. A reviewed coding answer uses three. Mixed requests use up to four. A failed or malformed routing reply uses intent rules, except a provider rate limit stops the turn with its retry interval. If one mixed specialist is rate-limited, Ether 01 returns any surviving draft without another review call; if neither could answer, it preserves the retry interval. Otherwise, a failed review keeps the specialist draft and says so in the route. A review that drops nonempty Canvas code blocks or adds Python syntax failures also keeps the original draft. A failed specialist isn't silently replaced with a different family. Python syntax checks only parse the source; no generated code is executed or certified correct. Image, video, and voice are outside this text-only path.
 
 ## Start with a provider that serves all three roles
 

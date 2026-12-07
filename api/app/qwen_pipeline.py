@@ -138,9 +138,14 @@ async def _route(provider: QwenProvider, request: TextRequest, trace: list[str])
             candidate = RoutingDecision(route="code", review=True)
         trace.append("Router · " + settings.qwen_router_model)
         return candidate
-    except (ModelUnavailable, ValidationError):
-        trace.append("Router · built-in fallback")
-        return RoutingDecision(route="code" if CODE.search(request.message) else "general", review=False)
+    except ModelUnavailable as exc:
+        if exc.status == 429:
+            # Routing and explanation can share the same upstream model and quota.
+            raise
+    except ValidationError:
+        pass
+    trace.append("Router · built-in fallback")
+    return RoutingDecision(route="code" if CODE.search(request.message) else "general", review=False)
 
 
 async def _run(provider: QwenProvider, request: TextRequest) -> ChatResponse:
@@ -169,7 +174,11 @@ async def _run(provider: QwenProvider, request: TextRequest) -> ChatResponse:
             results[role] = value
         else:
             trace.append(("Code" if role == "code" else "Explanation") + " · unavailable")
+    quota_error = next((outcome for outcome in outcomes
+                        if isinstance(outcome, ModelUnavailable) and outcome.status == 429), None)
     if not results:
+        if quota_error is not None:
+            raise quota_error
         first_failure = outcomes[0]
         if isinstance(first_failure, ModelUnavailable):
             raise first_failure
@@ -180,7 +189,10 @@ async def _run(provider: QwenProvider, request: TextRequest) -> ChatResponse:
         candidate = f'{results["general"]}\n\n{results["code"]}'
 
 
-    if plan.review or plan.route in ("code", "mixed"):
+    if quota_error is not None:
+        # Mixed turns may already have a usable draft. Return it without another upstream call.
+        trace.append("Review · skipped after provider rate limit")
+    elif plan.review or plan.route in ("code", "mixed"):
         try:
             review = await provider.complete(settings.qwen_general_model,
                 "Review the candidate response for accuracy, clarity and completeness. "

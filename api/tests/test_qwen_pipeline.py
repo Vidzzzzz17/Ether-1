@@ -167,3 +167,37 @@ class QwenPipelineTest(unittest.TestCase):
         self.assertIn("def f()", payload["reply"])
         self.assertIn("Review · " + GENERAL, payload["route"])
         self.assertIn("Python syntax · parsed, not executed", payload["route"])
+
+    def test_router_rate_limit_stops_before_reusing_the_same_model(self):
+        response, calls = self.invoke("Write a Python function.",
+            lambda _: httpx.Response(429, headers={"Retry-After": "17"}),
+            service=True, authorization="Bearer " + TOKEN, env={"QWEN_ROUTER_MODEL": GENERAL})
+        self.assertEqual([c["model"] for c in calls], [GENERAL])
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers.get("retry-after"), "17")
+
+    def test_mixed_turn_keeps_partial_draft_without_review_after_rate_limit(self):
+        def model(body):
+            if body["model"] == ROUTER:
+                return '{"route":"mixed","review":true}'
+            if body["model"] == CODER:
+                return httpx.Response(429, headers={"Retry-After": "21"})
+            return "Here is the explanation."
+        response, calls = self.invoke("Explain then write Python.", model)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(calls), 3)
+        self.assertIn("Here is the explanation.", response.json()["reply"])
+        self.assertIn("coding specialist did not respond", response.json()["reply"])
+        self.assertIn("Review · skipped after provider rate limit", response.json()["route"])
+
+    def test_mixed_turn_preserves_retry_after_when_neither_specialist_answers(self):
+        def model(body):
+            if body["model"] == ROUTER:
+                return '{"route":"mixed","review":true}'
+            if body["model"] == GENERAL:
+                return httpx.Response(503)
+            return httpx.Response(429, headers={"Retry-After": "21"})
+        response, calls = self.invoke("Explain then write Python.", model)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers.get("retry-after"), "21")

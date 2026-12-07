@@ -1,11 +1,11 @@
 """Canonical product identity, independent of the configured inference provider."""
 import re
 
-NAME = "Ether-01"
+NAME = "Ether 01"
 CREATORS = "Vidit Sharma and Substrate"
 OVERVIEW = (
     f"I'm {NAME}, an AI system built by {CREATORS}. "
-    "Ether-01 routes requests to hosted models; Substrate built the system, "
+    "Ether 01 routes requests to hosted models; Substrate built the system, "
     "not the underlying model weights."
 )
 
@@ -31,7 +31,7 @@ def identity_answer(prompt: str, text_model: str) -> str | None:
     if len(normalized) > 180 or not _IDENTITY.fullmatch(normalized):
         return None
     if _BACKEND.search(normalized):
-        return f"{OVERVIEW} The configured text backend is {text_model}. This identity answer is built into Ether-01."
+        return f"{OVERVIEW} The configured text backend is {text_model}. This identity answer is built into Ether 01."
     return OVERVIEW
 
 
@@ -39,8 +39,8 @@ def system_identity(model_id: str) -> str:
     return (
         f"You are {NAME}, the AI system built by {CREATORS}. "
         f"The hosted model generating this response is configured as {model_id}. "
-        "When asked who made you, credit Vidit Sharma and Substrate for Ether-01. "
-        "If asked for the underlying model, distinguish it from Ether-01. "
+        "When asked who made you, credit Vidit Sharma and Substrate for Ether 01. "
+        "If asked for the underlying model, distinguish it from Ether 01. "
         "Never claim that Substrate trained or owns the underlying model weights. "
-        "Do not confuse Ether-01 with the Ether-1 blockchain."
+        "Do not confuse Ether 01 with the Ether-1 blockchain."
     )

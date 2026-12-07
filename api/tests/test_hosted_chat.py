@@ -17,7 +17,7 @@ class HostedChatTest(unittest.TestCase):
 
     def call(self, prompt, handler, environment=None):
         real_client = httpx.AsyncClient
-        test_environment = {"AUTH_MODE": "local", "APP_ENV": "development", "VERCEL": "0"}
+        test_environment = {"AUTH_MODE": "local", "ROUTING_MODE": "direct", "APP_ENV": "development", "VERCEL": "0"}
         test_environment.update(environment or {})
         with patch.dict(os.environ, test_environment, clear=True):
             get_settings.cache_clear()

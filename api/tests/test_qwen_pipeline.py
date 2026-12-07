@@ -1,0 +1,103 @@
+import ast
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+import httpx
+from fastapi.testclient import TestClient
+from app.config import get_settings
+from app.main import app
+
+
+ROUTER="Qwen/Qwen2.5-3B-Instruct"
+GENERAL="Qwen/Qwen2.5-7B-Instruct"
+CODER="Qwen/Qwen2.5-Coder-7B-Instruct"
+TOKEN="preview_test_token_for_ether_only_0001"
+
+
+class QwenPipelineTest(unittest.TestCase):
+    def invoke(self, message, responder, *, service=False, authorization=None, env=None, extra=None):
+        supplied={"AUTH_MODE":"local","APP_ENV":"development","VERCEL":"0","ROUTING_MODE":"qwen",
+            "QWEN_BASE_URL":"https://models.example.test/v1","QWEN_API_KEY":"qwen-fixture-only","QWEN_SERVICE_TOKEN":TOKEN}
+        supplied.update(env or {})
+        calls=[]
+        def handle(request):
+            self.assertEqual(str(request.url),"https://models.example.test/v1/chat/completions")
+            self.assertEqual(request.headers["authorization"],"Bearer qwen-fixture-only")
+            body=json.loads(request.content)
+            calls.append(body)
+            result=responder(body)
+            if isinstance(result,httpx.Response):
+                return result
+            return httpx.Response(200,json={"model":body["model"],"choices":[{"message":{"content":result},"finish_reason":"stop"}]})
+        real=httpx.AsyncClient
+        try:
+            with patch.dict(os.environ,supplied,clear=True):
+                get_settings.cache_clear()
+                with patch("app.qwen_pipeline.httpx.AsyncClient",side_effect=lambda **kwargs:real(transport=httpx.MockTransport(handle),**kwargs)):
+                    payload={"message":message,**(extra or {})}
+                    client=TestClient(app)
+                    out=(client.post("/api/v1/ether/chat",json=payload,headers={"Authorization":authorization or ""})
+                         if service else client.post("/api/v1/chat",data=payload))
+            return out,calls
+        finally: get_settings.cache_clear()
+
+    def test_general_question_uses_router_then_explainer(self):
+        response,calls=self.invoke("Explain why the Moon has phases.",
+            lambda b:'{"route":"general","review":false}' if b["model"]==ROUTER else "We see different portions of the Moon's sunlit side as it orbits Earth.")
+        self.assertEqual(response.status_code,200)
+        self.assertEqual([c["model"] for c in calls],[ROUTER,GENERAL])
+        self.assertIn("orbits Earth",response.json()["reply"])
+
+    def test_coding_routes_then_reviews_and_extracts_canvas_artifact(self):
+        def model(b):
+            if b["model"]==ROUTER: return '{"route":"code","review":true}'
+            if b["model"]==CODER: return "```python\ndef double(x):\n    return x+x\n```"
+            return "Returns twice the input.\n```python\ndef double(x):\n    return 2*x\n```"
+        response,calls=self.invoke("Write a Python function named double.",model,service=True,authorization="Bearer "+TOKEN)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual([c["model"] for c in calls],[ROUTER,CODER,GENERAL])
+        body=response.json()
+        ast.parse(body["artifacts"][0]["content"])
+        self.assertIn("not executed", " ".join(body["route"]))
+
+    def test_mixed_work_is_bounded_to_four_calls(self):
+        def model(b):
+            if b["model"]==ROUTER: return '{"route":"mixed","review":true}'
+            if b["model"]==CODER: return "```python\ndef double(x):\n    return 2*x\n```"
+            return "An explanation of doubling."
+        response,calls=self.invoke("Explain doubling with a toy example, then show Python code.",model)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(len(calls),4)
+        self.assertEqual({request["model"] for request in calls},{ROUTER,GENERAL,CODER})
+        self.assertIn("kept specialist draft", " ".join(response.json()["route"]))
+
+    def test_router_and_review_failures_preserve_the_specialist(self):
+        def model(b):
+            if b["model"]==ROUTER: return "{invalid"
+            if b["model"]==CODER: return "```python\ndef f():\n    return 1\n```"
+            return "```python\ndef f(:\n    return 1\n```"
+        response,calls=self.invoke("Write a Python function.",model)
+        self.assertEqual(len(calls),3)
+        self.assertIn("def f()",response.json()["reply"])
+        self.assertIn("built-in fallback", " ".join(response.json()["route"]))
+
+    def test_without_hosted_configuration_or_service_auth_never_calls_a_provider(self):
+        responder=lambda _:self.fail("Unexpected provider call")
+        for params,status in [
+            ({"env":{"QWEN_API_KEY":""}},503),
+            ({"env":{"QWEN_CODE_MODEL":GENERAL}},503),
+            ({"service":True,"authorization":"Bearer invalid"},401),
+            ({"extra":{"intent":"image"}},415),
+            ({"env":{"VERCEL":"1"}},404),
+        ]:
+            response,calls=self.invoke("Hello.",responder,**params)
+            self.assertEqual(response.status_code,status)
+            self.assertEqual(calls,[])
+
+    def test_rate_limited_specialist_does_not_disguise_failure(self):
+        response,_=self.invoke("Hello.",lambda b:'{"route":"general","review":false}' if b["model"]==ROUTER
+            else httpx.Response(429,headers={"Retry-After":"12"}))
+        self.assertEqual(response.status_code,429)
+        self.assertEqual(response.headers.get("retry-after"),"12")

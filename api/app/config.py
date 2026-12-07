@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, HttpUrl, field_validator
+from pydantic import Field, HttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 HOSTED_MODEL = "Mistral-Small-3.2-24B-Instruct-2506"
@@ -18,7 +18,13 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_timeout_seconds: float = Field(default=20, gt=0, le=60)
     llm_max_output_tokens: int = Field(default=1400, ge=64, le=4096)
-    routing_mode: Literal["direct", "specialist"] = "direct"
+    routing_mode: Literal["qwen", "direct", "specialist"] = "qwen"
+    qwen_base_url: HttpUrl | None = None
+    qwen_api_key: SecretStr = SecretStr("")
+    qwen_router_model: str = "Qwen/Qwen2.5-3B-Instruct"
+    qwen_general_model: str = "Qwen/Qwen2.5-7B-Instruct"
+    qwen_code_model: str = "Qwen/Qwen2.5-Coder-7B-Instruct"
+    qwen_service_token: SecretStr = SecretStr("")
     router_model: str = HOSTED_MODEL
     text_model: str = HOSTED_MODEL
     code_model: str = HOSTED_MODEL
@@ -36,13 +42,26 @@ class Settings(BaseSettings):
     max_upload_mb: int = 15
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    @field_validator("llm_base_url")
+    @field_validator("llm_base_url", "qwen_base_url", mode="before")
     @classmethod
-    def require_https(cls, value: HttpUrl) -> HttpUrl:
+    def require_https(cls, raw) -> HttpUrl | None:
+        if raw is None or raw == "":
+            return None
+        value = HttpUrl(raw) if isinstance(raw, str) else raw
         if (value.scheme != "https" or value.username or value.password or value.query or value.fragment
                 or value.host in {"localhost", "127.0.0.1", "[::1]"}):
             raise ValueError("LLM_BASE_URL must be a hosted HTTPS API base URL without credentials in the URL.")
         return value
+
+    @property
+    def qwen_configured(self) -> bool:
+        ids = {self.qwen_router_model.casefold(), self.qwen_general_model.casefold(), self.qwen_code_model.casefold()}
+        return bool(self.qwen_base_url and self.qwen_api_key.get_secret_value() and len(ids) == 3
+                    and all("qwen" in model for model in ids))
+
+    @property
+    def qwen_completion_url(self) -> str:
+        return str(self.qwen_base_url).rstrip("/") + "/chat/completions"
 
     @property
     def completion_url(self) -> str:

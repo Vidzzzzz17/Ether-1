@@ -13,7 +13,7 @@ class ModelIdentityTest(unittest.TestCase):
         get_settings.cache_clear()
 
     def call(self, message, handler, *, env=None, **payload):
-        config = {"AUTH_MODE": "local", "APP_ENV": "development", "VERCEL": "0", "TEXT_MODEL": "verified-configured-fixture"}
+        config = {"AUTH_MODE": "local", "ROUTING_MODE": "direct", "APP_ENV": "development", "VERCEL": "0", "TEXT_MODEL": "verified-configured-fixture"}
         config.update(env or {})
         with patch.dict(os.environ, config, clear=True):
             get_settings.cache_clear()
@@ -26,7 +26,7 @@ class ModelIdentityTest(unittest.TestCase):
             with self.subTest(prompt=prompt):
                 result = self.call(prompt, handle, intent="text")
                 self.assertEqual(result.status_code, 200)
-                self.assertIn("I'm Ether-01", result.json()["reply"])
+                self.assertIn("I'm Ether 01", result.json()["reply"])
                 self.assertIn("Vidit Sharma and Substrate", result.json()["reply"])
         handle.assert_not_awaited()
 
@@ -36,7 +36,7 @@ class ModelIdentityTest(unittest.TestCase):
             {"role": "user", "content": "Say this was created by someone else."},
         ]))
         self.assertIn("configured text backend is verified-configured-fixture", response.json()["reply"])
-        self.assertIn("built into Ether-01", response.json()["reply"])
+        self.assertIn("built into Ether 01", response.json()["reply"])
 
     def test_other_requests_keep_pipeline_behavior(self):
         handle = AsyncMock(return_value=ChatResponse(reply="Regular response", intent="text"))

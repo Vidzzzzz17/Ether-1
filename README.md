@@ -80,3 +80,5 @@ From the web workspace, run `node tests/hosted-smoke.mjs` against a running deve
 See [the architecture and verification map](docs/ARCHITECTURE.md) for the browser, server, inference providers, and the separate FastAPI runtime.
 
 The [authenticated pilot setup](docs/ARCHITECTURE.md#authenticated-pilot-off-by-default) is opt-in and not deployed live. It includes per-user and shared request limits.
+
+**Current direction:** [Ether 01 Qwen text-only pipeline](docs/ETHER-01-QWEN.md). This supersedes the earlier preview experiments as the intended architecture; the basic keyless preview is not the Qwen pipeline.

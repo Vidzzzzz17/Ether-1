@@ -10,6 +10,7 @@ let lastStart = 0;
 let running = false;
 
 export async function POST(request: Request) {
+  if (process.env.ETHER_ENABLE_LEGACY_IMAGE !== "1") return fail(404, "Image generation is paused.");
   if ((!previewEnabled() && !pilotConfigured()) || !imageProvider()) return fail(404, "Image generation is not connected.");
   if (!samePreviewOrigin(request)) return fail(403, "Send the request from the Ether-01 preview.");
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail(415, "Expected a JSON request.");

@@ -96,6 +96,31 @@ class QwenPipelineTest(unittest.TestCase):
             self.assertEqual(response.status_code,status)
             self.assertEqual(calls,[])
 
+    def test_two_model_profile_reuses_the_general_model_as_router(self):
+        def model(b):
+            if "Classify" in b["messages"][0]["content"]:
+                return '{"route":"code","review":true}'
+            if b["model"]==CODER:
+                return "```python\ndef f():\n    return 1\n```"
+            return "Example:\n```python\ndef f():\n    return 1\n```"
+        response,calls=self.invoke("Write a Python function.",model,env={"QWEN_ROUTER_MODEL":GENERAL})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual([row["model"] for row in calls],[GENERAL,CODER,GENERAL])
+
+    def test_keyless_mode_stays_on_the_documented_loopback_smoke_path(self):
+        for env in (
+            {"QWEN_API_KEY":"","QWEN_ALLOW_ANONYMOUS_SMOKE":"true","QWEN_BASE_URL":"https://other.example/v1"},
+            {"QWEN_API_KEY":"","QWEN_ALLOW_ANONYMOUS_SMOKE":"true","QWEN_BASE_URL":"https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"},
+        ):
+            response,calls=self.invoke("Write a Python function.",lambda _:self.fail("Anonymous service request must never run"),
+                service=True,authorization="Bearer "+TOKEN,env=env)
+            self.assertEqual(response.status_code,404)
+            self.assertEqual(calls,[])
+        response,calls=self.invoke("Write a Python function.",lambda _:self.fail("Anonymous mock host must never run"),
+            env={"QWEN_API_KEY":"","QWEN_ALLOW_ANONYMOUS_SMOKE":"true"})
+        self.assertEqual(response.status_code,503)
+        self.assertEqual(calls,[])
+
     def test_rate_limited_specialist_does_not_disguise_failure(self):
         response,_=self.invoke("Hello.",lambda b:'{"route":"general","review":false}' if b["model"]==ROUTER
             else httpx.Response(429,headers={"Retry-After":"12"}))

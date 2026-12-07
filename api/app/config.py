@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from typing import Literal
 
@@ -21,6 +22,10 @@ class Settings(BaseSettings):
     routing_mode: Literal["qwen", "direct", "specialist"] = "qwen"
     qwen_base_url: HttpUrl | None = None
     qwen_api_key: SecretStr = SecretStr("")
+    qwen_allow_anonymous_smoke: bool = False
+    qwen_router_timeout: float = Field(default=9, ge=3, le=15)
+    qwen_pass_timeout: float = Field(default=17, ge=5, le=25)
+    qwen_total_timeout: float = Field(default=39, ge=15, le=56)
     qwen_router_model: str = "Qwen/Qwen2.5-3B-Instruct"
     qwen_general_model: str = "Qwen/Qwen2.5-7B-Instruct"
     qwen_code_model: str = "Qwen/Qwen2.5-Coder-7B-Instruct"
@@ -56,8 +61,20 @@ class Settings(BaseSettings):
     @property
     def qwen_configured(self) -> bool:
         ids = {self.qwen_router_model.casefold(), self.qwen_general_model.casefold(), self.qwen_code_model.casefold()}
-        return bool(self.qwen_base_url and self.qwen_api_key.get_secret_value() and len(ids) == 3
+        smoke_only = (
+            self.qwen_allow_anonymous_smoke and self.app_env.lower()=="development"
+            and self.auth_mode.lower()=="local" and os.environ.get("VERCEL")!="1"
+            and str(self.qwen_base_url).rstrip("/")==HOSTED_URL
+        )
+        return bool(self.qwen_base_url and (self.qwen_api_key.get_secret_value() or smoke_only)
+                    and self.qwen_general_model.casefold()!=self.qwen_code_model.casefold()
+                    and self.qwen_router_model.casefold()!=self.qwen_code_model.casefold()
                     and all("qwen" in model for model in ids))
+
+    @property
+    def qwen_headers(self) -> dict[str,str]:
+        secret=self.qwen_api_key.get_secret_value()
+        return {"Authorization":"Bearer "+secret} if secret else {}
 
     @property
     def qwen_completion_url(self) -> str:

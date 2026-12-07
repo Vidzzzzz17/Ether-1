@@ -16,7 +16,7 @@ An ordinary question costs two model calls. A reviewed coding answer uses three.
 
 ## Start with a provider that serves all three roles
 
-Set server-only `QWEN_BASE_URL` to your authorized OpenAI-compatible HTTPS API (including its version path) and `QWEN_API_KEY` to its inference key. The defaults are the original three Qwen2.5 model IDs shown above. If your provider names or serves them differently, set `QWEN_ROUTER_MODEL`, `QWEN_GENERAL_MODEL` and `QWEN_CODE_MODEL` to the exact supported IDs. They must be distinct Qwen models. The model cards establish that the weights exist, not that a particular provider serves them on its free tier.
+Set server-only `QWEN_BASE_URL` to your authorized OpenAI-compatible HTTPS API (including its version path) and `QWEN_API_KEY` to its inference key. The defaults are the original three Qwen2.5 model IDs shown above. If your provider names or serves them differently, set `QWEN_ROUTER_MODEL`, `QWEN_GENERAL_MODEL` and `QWEN_CODE_MODEL` to the exact supported IDs. The coding model must be distinct; use either a third Qwen router or reuse the general Qwen model for routing. The model cards establish that the weights exist, not that a particular provider serves them on its free tier.
 
 - The dedicated FastAPI text API is `POST /api/v1/ether/chat`. Its JSON body is `{"message":"…","history":[]}`. Set `QWEN_SERVICE_TOKEN` to a new high-entropy base64url value to enable server-to-server access. It is disabled by default.
 - The existing multipart `POST /api/v1/chat` uses this pipeline when `ROUTING_MODE=qwen` (the new default) for loopback development and retains its existing user authentication. In deployed Qwen mode, the multipart entry point is disabled so requests cannot bypass the gated web app. Media uploads are refused in Qwen mode. Legacy modes remain explicit options for earlier deployments, not the new text-only pipeline.
@@ -31,3 +31,8 @@ python -m unittest discover -s tests -v
 ```
 
 Tests exercise Qwen provider contracts, routing, mixed turns, syntax checks, invalid/shut-off requests and quota errors. These use provider fixtures. Before rollout, run live general, code and mixed questions with the chosen hosted models, verify the returned model IDs, and check sustained latency and costs. No Ollama or on-device inference is required; no provider has been provisioned by this branch. Kernel's default remains unchanged.
+
+
+## Optional no-key OVHcloud smoke test
+
+The free anonymous service is strictly a **loopback development test**: use `AUTH_MODE=local`, `APP_ENV=development`, `QWEN_ALLOW_ANONYMOUS_SMOKE=true` and `QWEN_BASE_URL=https://oai.endpoints.kepler.ai.cloud.ovh.net/v1`. One candidate profile uses `qwen3-vl-30b-a3b` for routing/explanation/review and `Qwen3.8-27B` for code; only text is sent. Anonymous mode is prohibited on Vercel and cannot activate the server-to-server endpoint. OVHcloud's [anonymous quota is two requests per minute per IP and model](https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-getting-started), so even a two-model turn can hit it. Do not use this mode for a public rollout.

@@ -44,7 +44,7 @@ async def answer_qwen(text: TextRequest) -> ChatResponse:
 @app.post("/api/v1/ether/chat", response_model=ChatResponse)
 async def service_chat(request: Request, authorization: str | None = Header(default=None)):
     expected=get_settings().qwen_service_token.get_secret_value()
-    if not re.fullmatch(r"[A-Za-z0-9_-]{32,160}", expected):
+    if not get_settings().qwen_api_key.get_secret_value() or not re.fullmatch(r"[A-Za-z0-9_-]{32,160}", expected):
         raise HTTPException(status_code=404,detail="The service endpoint is not enabled.")
     provided=authorization or ""
     if len(provided)>168 or not hmac.compare_digest(provided.encode(), ("Bearer "+expected).encode()):

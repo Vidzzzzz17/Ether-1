@@ -96,11 +96,26 @@ In the chat composer, send `/mcp` for a list. Try:
 - `/github issue 12`: read an Ether-01 public issue by number.
 - `/docs architecture` or `/docs qwen`: read a pinned project-doc excerpt with its source.
 
-The web backend opens an MCP SDK client session to one of two built-in servers,
-GitHub or Project Docs. This is a credential-free preview: the GitHub server is
-an Ether-01 wrapper over public GitHub data, not the official remote GitHub MCP
-server. No arbitrary repository, URL, file path, write, shell, or private account
-access is available. Commands make a single allowlisted call and do not send chat
-history, attached files, or tool output to a model provider. GitHub's public
-request limits may temporarily block a lookup. Normal Qwen chat is unchanged;
-automatic tool selection is not part of this preview.
+The catalog contains 24 built-in read-only MCP servers: GitHub and Project Docs
+plus 22 independent public sources. Try `/mcp npm zod`, `/mcp maven junit:junit`,
+`/mcp hf Qwen3.5-2B`, `/mcp crossref attention is all you need`, or
+`/mcp worldbank IND`. Run `/mcp` for every command and its example. If a
+source command has no lookup term, it runs the example.
+
+| Category | Sources |
+| --- | --- |
+| Packages | npm, PyPI, crates.io, Go Module Proxy, RubyGems, Packagist, NuGet, Maven Central, Hex, Homebrew, CocoaPods |
+| Coding and models | Hugging Face, GitLab, Stack Overflow, Hacker News |
+| Research and reference | Wikipedia, Wikidata, Open Library, Crossref, Research Organization Registry |
+| Public data | World Bank, USGS Earthquakes |
+
+The backend opens a real MCP SDK client session with only the selected built-in
+server. Each server wraps a public API; these aren't vendor-hosted MCP endpoints
+or connected private accounts. Each lookup uses one allowlisted GET with a
+timeout and response cap. Only the lookup term goes to the selected public API;
+do not enter sensitive terms. No chat history, attachments, or tool output is
+sent to any model provider. There are no write, shell, arbitrary URL, or file
+tools. Public APIs can throttle or be temporarily unavailable. Normal model
+routing and model weights are unchanged; commands are explicit, not automatic.
+
+Run the MCP tests with Node 24: `cd web && node --test tests/mcp.test.mjs`.

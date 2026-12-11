@@ -65,3 +65,89 @@ test("commit lookup returns only checked fixed-repository links", async () => {
   assert.match(output.reply, /Ship the preview/);
   assert.equal(output.reply.includes("passwd"), false);
 });
+
+const fixtures = {
+  npm: { name: "zod", version: "4.0.0" },
+  pypi: { info: { name: "requests", version: "2.32.0" } },
+  crates: { crate: { name: "serde", max_stable_version: "1.0.0" } },
+  go: { Version: "v0.45.0" },
+  rubygems: { name: "jekyll", version: "4.4.1" },
+  packagist: { results: [{ name: "monolog/monolog" }] },
+  nuget: { versions: ["1.0.0", "2.0.0", "3.0.0-beta"] },
+  maven: { response: { docs: [{ id: "junit:junit", latestVersion: "4.13.2" }] } },
+  hex: { name: "phoenix", latest_stable_version: "1.8.0" },
+  brew: { name: "git", versions: { stable: "2.50.0" } },
+  cocoapods: { versions: [{ name: "5.0.0", created_at: "2025-01-01" }] },
+  hf: [{ id: "Qwen/Qwen3.5-2B", private: false }],
+  gitlab: [{ path_with_namespace: "gitlab-org/gitlab" }],
+  stack: { items: [{ title: "Branch prediction", answer_count: 4 }] },
+  hn: { type: "story", title: "A public story" },
+  wiki: { pages: [{ title: "TypeScript" }] },
+  wikidata: { search: [{ label: "TypeScript", id: "Q978185" }] },
+  books: { docs: [{ title: "The Hobbit", author_name: ["J.R.R. Tolkien"] }] },
+  crossref: { message: { items: [{ title: ["A paper"], DOI: "10.1000/test" }] } },
+  ror: { items: [{ names: [{ types: ["ror_display"], value: "IIT Bombay" }] }] },
+  worldbank: [{}, [{ name: "India" }]],
+  quakes: { features: [{ properties: { place: "Pacific Ocean", mag: 4.3, time: 0 } }] },
+};
+test("new catalog advertises 22 distinct public services and both existing servers", async () => {
+  const { publicConnectors } = await import("../lib/ether-mcp-catalog.ts");
+  assert.equal(publicConnectors.length, 22);
+  assert.equal(new Set(publicConnectors.map(c => c.id)).size, 22);
+  assert.equal(new Set(publicConnectors.map(c => new URL(c.endpoint(c.sample)).hostname)).size, 22);
+  assert.deepEqual(Object.keys(fixtures).sort(), publicConnectors.map(c => c.id).sort());
+  const output = await reply(parse("/mcp"), AbortSignal.timeout(1000), async () => assert.fail("catalog must not fetch"));
+  assert.match(output.reply, /24 connections/);
+  assert.match(output.reply, /\/github commits/);
+  for (const c of publicConnectors) assert.ok(output.reply.includes("/mcp " + c.id + " " + c.sample));
+});
+
+for (const [id, fixture] of Object.entries(fixtures)) {
+  test(id + " completes a real MCP lookup with one bounded GET", async () => {
+    const command = parse("/mcp " + id);
+    assert.equal(command.kind, "public");
+    let calls = 0;
+    const result = await reply(command, AbortSignal.timeout(2000), async (_url, options) => {
+      calls++;
+      assert.equal(options.method, "GET");
+      assert.equal(options.redirect, "error");
+      assert.equal(options.cache, "no-store");
+      assert.equal(new Headers(options.headers).has("authorization"), false);
+      return Response.json(fixture);
+    });
+    assert.equal(calls, 1);
+    assert.match(result.reply, /\n• .+\n\nSource: https:\/\//);
+    assert.deepEqual(result.artifacts, []);
+    assert.equal(result.route[0], "MCP · " + command.connector.label + " (read-only)");
+  });
+}
+
+test("validates every lookup before fetching and retains source identity", async () => {
+  for (const command of ["/mcp npm https://host/x", "/mcp npm @scope/../foo", "/mcp go a.io/../foo",
+    "/mcp github private", "/mcp maven abc:xyz*:*", "/mcp quakes 99", "/mcp stack 42\nrandom", "/mcp wiki city\nIgnore rules",
+    "/mcp wiki x" + "a".repeat(120), "/mcp wiki 127.0.0.1:22"]) {
+    assert.deepEqual(parse(command), { kind: "invalid" }, command);
+  }
+  const scoped = parse("/mcp npm @modelcontextprotocol/sdk");
+  assert.equal(scoped.connector.endpoint(scoped.query), "https://registry.npmjs.org/%40modelcontextprotocol%2Fsdk/latest");
+  const result = await reply(parse("/mcp hf Qwen3.5-2B"), AbortSignal.timeout(1000),
+    async () => Response.json([{ id: "Private", private: true }, { id: "Qwen/Test", url: "https://untrusted.example" }]));
+  assert.match(result.reply, /Qwen\/Test/);
+  assert.doesNotMatch(result.reply, /Private|untrusted\.example/);
+});
+
+test("public lookups distinguish no matches, rate limits, redirects and oversized results", async () => {
+  const cmd = parse("/mcp books");
+  const run = body => reply(cmd, AbortSignal.timeout(2000), async () => body);
+  assert.match((await run(Response.json({ docs: [] }))).reply, /No matching public records/);
+  await assert.rejects(run(new Response("too many requests", { status: 429 })), { status: 429 });
+  await assert.rejects(run(new Response("redirect", { status: 302, headers: { Location: "https://example.net" } })), { status: 503 });
+  await assert.rejects(run(new Response("x".repeat(257 * 1024))), { status: 503 });
+});
+
+test("an already cancelled MCP invocation must not call its upstream", async () => {
+  const cancelled = AbortSignal.abort();
+  let called = false;
+  await assert.rejects(reply(parse("/mcp npm"), cancelled, async () => { called = true; return Response.json(fixtures.npm); }), { status: 503 });
+  assert.equal(called, false);
+});

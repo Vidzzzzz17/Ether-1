@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { publicConnectors } from "./ether-mcp-catalog.ts";
 import type { PreviewReply } from "./preview-stream";
 
 const repo = "vidit5791/Ether-1";
@@ -14,11 +15,21 @@ export function mcpPreviewEnabled() {
     (process.env.VERCEL_ENV === "preview" || (!process.env.VERCEL && process.env.NODE_ENV === "development"));
 }
 
-type Command = { kind: "help" } | { kind: "invalid" } | { kind: "builds" } | { kind: "commits" } |
+type Connector = (typeof publicConnectors)[number];
+type PublicCommand = { kind: "public"; connector: Connector; query: string };
+type Command = PublicCommand | { kind: "help" } | { kind: "invalid" } | { kind: "builds" } | { kind: "commits" } |
   { kind: "issue"; number: number } | { kind: "docs"; page: keyof typeof docs };
 export function parseMcpCommand(message: string): Command | undefined {
   if (!/^\/(?:mcp|github|docs)(?:\s|$)/i.test(message)) return;
   if (message.length > 100 || /[\r\n]/.test(message)) return { kind: "invalid" };
+  const match = /^\/mcp[ \t]+([a-z][a-z0-9-]*)(?:[ \t]+(.+))?$/i.exec(message.trim());
+  if (match) {
+    const connector = publicConnectors.find(entry => entry.id === match[1].toLowerCase());
+    if (!connector) return { kind: "invalid" };
+    const query = match[2]?.trim() ?? connector.sample;
+    if (query.length > 78 || !connector.pattern.test(query)) return { kind: "invalid" };
+    return { kind: "public", connector, query };
+  }
   const query = message.trim().toLowerCase();
   if (["/mcp", "/github", "/docs"].includes(query)) return { kind: "help" };
   if (query === "/github commits") return { kind: "commits" };
@@ -51,15 +62,15 @@ export class McpLookupError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-async function read(url: string, format: "json" | "text", signal: AbortSignal, get: Get) {
+async function read(url: string, format: "json" | "text", signal: AbortSignal, get: Get, label = "GitHub") {
   const response = await get(url, { method: "GET", redirect: "error", cache: "no-store", signal,
-    headers: { Accept: format === "json" ? "application/vnd.github+json" : "text/plain",
+    headers: { Accept: format === "json" ? (label === "GitHub" ? "application/vnd.github+json" : "application/json") : "text/plain",
       "User-Agent": "Ether-01-read-only-preview" } });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
-    if (response.status === 404) throw new McpLookupError(404, "GitHub did not find that public item.");
-    if ([403, 429].includes(response.status)) throw new McpLookupError(429, "GitHub is limiting requests. Try again shortly.");
-    throw new Error("GitHub lookup failed");
+    if (response.status === 404) throw new McpLookupError(404, label + " did not find that public item.");
+    if ([403, 429].includes(response.status)) throw new McpLookupError(429, label + " is limiting requests. Try again shortly.");
+    throw new Error("Public lookup failed");
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -69,7 +80,7 @@ async function read(url: string, format: "json" | "text", signal: AbortSignal, g
       const chunk = await reader.read();
       if (chunk.done) break;
       bytes += chunk.value.byteLength;
-      if (bytes > 128 * 1024) throw new Error("Source exceeds the preview limit");
+      if (bytes > (label === "GitHub" ? 128 : 256) * 1024) throw new Error("Source exceeds the preview limit");
       result += decoder.decode(chunk.value, { stream: true });
     }
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
@@ -77,8 +88,64 @@ async function read(url: string, format: "json" | "text", signal: AbortSignal, g
   return format === "json" ? JSON.parse(result) : result;
 }
 
+async function publicMcpReply({ connector, query }: PublicCommand, requestSignal: AbortSignal, get: Get): Promise<PreviewReply> {
+  const { id, label, description, pattern } = connector;
+  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(7000)]);
+  const server = new Server({ name: "ether-" + id, version: "1.0.0" }, { capabilities: { tools: {} } });
+  const client = new Client({ name: "ether-preview", version: "1.0.0" });
+  const lookup: Tool = { name: "lookup", description,
+    inputSchema: { type: "object", properties: { query: { type: "string", minLength: 1, maxLength: 78 } },
+      required: ["query"], additionalProperties: false } };
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [lookup] }));
+  let upstreamError: McpLookupError | undefined;
+  let sourceUrl = "";
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    const args = params.arguments;
+    try {
+      if (params.name !== lookup.name || !args || Object.keys(args).length !== 1 ||
+        typeof args.query !== "string" || args.query !== query || args.query.length > 78 || !pattern.test(args.query)) {
+        return { isError: true, content: [{ type: "text", text: "This lookup is not allowed." }] };
+      }
+      sourceUrl = connector.endpoint(args.query);
+      const payload = await read(sourceUrl, "json", signal, get, label);
+      const rows = connector.project(payload, args.query);
+      return { content: [{ type: "text", text: rows.length ? rows.map(row => "• " + row).join("\n") : "No matching public records." }] };
+    } catch (error) {
+      if (error instanceof McpLookupError) upstreamError = error;
+      return { isError: true, content: [{ type: "text", text: "The public source could not be read." }] };
+    }
+  });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  try {
+    await server.connect(serverTransport);
+    await client.connect(clientTransport, { signal, timeout: 7000 });
+    const listed = await client.listTools(undefined, { signal, timeout: 7000 });
+    if (!listed.tools.some(tool => tool.name === lookup.name)) throw new Error("Tool not found");
+    const result = await client.callTool({ name: lookup.name, arguments: { query } }, undefined, { signal, timeout: 7000 });
+    if (result.isError) throw upstreamError ?? new Error("Lookup failed");
+    const parts = result.content;
+    const value = Array.isArray(parts) && parts[0]?.type === "text" ? parts[0].text : null;
+    if (typeof value !== "string" || !sourceUrl) throw new Error("Invalid lookup result");
+    return { reply: label + " · " + query + "\n" + value + "\n\nSource: " + sourceUrl,
+      artifacts: [], route: ["MCP · " + label + " (read-only)"] };
+  } catch (error) {
+    if (error instanceof McpLookupError) throw error;
+    throw new McpLookupError(503, label + " is unavailable or the lookup was too large. Try again shortly.");
+  } finally {
+    await Promise.allSettled([client.close(), server.close()]);
+  }
+}
+
 export async function previewMcpReply(command: Command, requestSignal: AbortSignal, get: Get = fetch): Promise<PreviewReply> {
-  const help = "Read-only preview commands:\n/github builds — latest public Ether-01 workflow runs\n/github commits — recent commits on the default branch\n/github issue 12 — look up a public issue by number\n/docs architecture or /docs qwen — read project docs";
+  if (command.kind === "public") return publicMcpReply(command, requestSignal, get);
+  const groups = [...new Set(publicConnectors.map(tool => tool.group))];
+  const help = [
+    "Read-only MCP: " + (publicConnectors.length + 2) + " connections",
+    "Use /mcp <source> <public lookup>. Leave out the lookup to run the sample. Only the lookup is sent to that public service; do not enter private information.",
+    "Project:\n/github commits, /github builds, /github issue 12\n/docs architecture, /docs qwen",
+    ...groups.map(group => group + ":\n" +
+      publicConnectors.filter(tool => tool.group === group).map(tool => "/mcp " + tool.id + " " + tool.sample + " — " + tool.description).join("\n")),
+  ].join("\n\n");
   if (command.kind === "help" || command.kind === "invalid") return {
     reply: command.kind === "help" ? help : "That MCP command isn't available.\n\n" + help,
     artifacts: [], route: ["MCP · Command list"],

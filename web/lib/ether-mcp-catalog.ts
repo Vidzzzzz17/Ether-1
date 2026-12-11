@@ -224,4 +224,8 @@ export const publicConnectors: readonly Connector[] = [
       const description = line(x.title, x.creator, lic, x.license_version);
       return description ? description + " · https://openverse.org/image/" + x.id : "";
     }) },
+  { id: "registry", label: "Official MCP Registry", group: "Coding and models", description: "Discover server listings without installing anything", sample: "astro", pattern: /^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,47}$/,
+    endpoint: q => url("https://registry.modelcontextprotocol.io/v0.1/servers", { search: q, limit: "3", version: "latest" }),
+    project: d => lines(obj(d)?.servers, x => { const s = obj(x.server); const transports = arr(s?.remotes).map(r => text(obj(r)?.type)).filter(Boolean);
+      return line(s?.name, s?.version, [...new Set(transports)].join(", "), s?.description); }) },
 ];

@@ -96,8 +96,8 @@ In the chat composer, send `/mcp` for a list. Try:
 - `/github issue 12`: read an Ether-01 public issue by number.
 - `/docs architecture` or `/docs qwen`: read a pinned project-doc excerpt with its source.
 
-The catalog contains 36 built-in read-only MCP servers: GitHub and Project Docs
-plus 34 independent public sources. Try `/mcp npm zod`, `/mcp maven junit:junit`,
+The catalog contains 43 read-only MCP connections: GitHub and Project Docs,
+35 built-in public API wrappers, and six official remote documentation servers. Try `/mcp npm zod`, `/mcp maven junit:junit`,
 `/mcp hf Qwen3.5-2B`, `/mcp crossref attention is all you need`, or
 `/mcp worldbank IND`. Run `/mcp` for every command and its example. If a
 source command has no lookup term, it runs the example.
@@ -105,15 +105,15 @@ source command has no lookup term, it runs the example.
 | Category | Sources |
 | --- | --- |
 | Packages | npm, PyPI, crates.io, Go Module Proxy, RubyGems, Packagist, NuGet, Maven Central, Hex, Homebrew, CocoaPods, deps.dev, Docker Hub, Debian Sources, pub.dev, JSR |
-| Coding and models | Hugging Face, GitLab, Stack Overflow, Hacker News, MDN Web Docs, endoflife.date, Microsoft Learn, Web Platform Status |
+| Coding and models | Hugging Face, GitLab, Stack Overflow, Hacker News, MDN Web Docs, endoflife.date, Microsoft Learn, Web Platform Status, Official MCP Registry |
 | Research and reference | Wikipedia, Wikidata, Open Library, Crossref, Research Organization Registry, DataCite, Wiktionary, Openverse |
 | Public data | World Bank, USGS Earthquakes |
 
-The backend opens a real MCP SDK client session with only the selected built-in
-server. Each server wraps a public API; these aren't vendor-hosted MCP endpoints
-or connected private accounts. Each lookup uses one allowlisted GET with a
-timeout and response cap. Only the lookup term goes to the selected public API;
-do not enter sensitive terms. No chat history, attachments, or tool output is
+The backend opens an MCP SDK session only with the selected server. Built-in
+integrations wrap public APIs using one fixed GET. Remote integrations use
+Streamable HTTP with a pinned endpoint and a single reviewed read-only tool.
+Only the lookup term goes to the selected server; do not enter sensitive terms.
+No private accounts are connected. No chat history, attachments, or tool output is
 sent to any model provider. There are no write, shell, arbitrary URL, or file
 tools. Public APIs can throttle or be temporarily unavailable. Normal model
 routing and model weights are unchanged.
@@ -122,14 +122,30 @@ In the protected preview, try the **Agent** button or type these in chat:
 
 - `/agent compare Node.js and Python support dates`
 - `/agent check CSS grid compatibility` (Web Platform Status and MDN)
+- `/agent how do I configure Azure App Service deployment slots?`
+- `/agent evaluate the npm package zod`
 - `/agent find fetch on MDN and look up zod on npm`
 - `/agent check the latest commits then show the architecture`
 
 Agent mode validates the entire request before it runs anything, makes up to
 three named read-only lookups, shows progress and reports failed steps
 separately from verified results. Independent lookups run in parallel; use
-`then` for ordered requests. This is app-level routing, not Qwen selecting
-or chaining tools. It does not send tool results to the model or to another
+`then` for ordered requests. For supported tasks, it selects sources from the goal without needing tool names.
+For Microsoft documentation, it can fall back to the public Learn search
+if the official MCP returns no references or is unavailable. Only a fixed
+fallback may run; results never decide what to call. This is app-level routing,
+not Qwen selecting or chaining tools. It does not send tool results to the model or to another
 source. Unsupported or ambiguous requests show examples instead of guessing.
 
-Run the MCP tests with Node 24: `cd web && node --test tests/mcp.test.mjs`.
+Official remote documentation: [Cloudflare](https://github.com/cloudflare/mcp-server-cloudflare),
+[Microsoft Learn](https://learn.microsoft.com/en-us/training/support/mcp),
+[AWS Knowledge](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/registry-sync-records.html),
+[Astro](https://docs.astro.build/guides/build-with-ai/),
+[OpenAI Docs](https://developers.openai.com/learn/docs-mcp), and
+[Context7 for Next.js](https://github.com/upstash/context7).
+`/mcp registry astro` finds catalog entries, not installations. Adding a remote
+provider requires a reviewed entry in `web/lib/ether-mcp-remote.ts`, a pinned
+vendor HTTPS endpoint, a verified read-only search method, citation allowlists,
+timeouts, and passing live and mock tests. Do not auto-install registry results.
+
+Run the MCP tests with Node 24: `cd web && node --test tests/*.test.mjs`.

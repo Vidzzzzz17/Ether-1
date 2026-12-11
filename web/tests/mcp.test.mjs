@@ -100,16 +100,17 @@ const fixtures = {
   jsr: { scope: "std", name: "path", latestVersion: "1.0.9", runtimeCompat: { node: true } },
   dictionary: { en: [{ partOfSpeech: "Noun", definitions: [{ definition: "A fortunate <a>discovery</a>." }] }] },
   openverse: { results: [{ id: "79725d88-81f9-41e8-8f6c-b7dc0bbfcbea", title: "Moon", license: "by", license_version: "2.0" }] },
+  registry: { servers: [{server:{name:"org.example/docs", version:"1.2.3", remotes:[{type:"streamable-http"}]}}] },
   quakes: { features: [{ properties: { place: "Pacific Ocean", mag: 4.3, time: 0 } }] },
 };
-test("new catalog advertises 34 distinct public services and both existing servers", async () => {
+test("new catalog advertises 35 distinct built-in public services and both existing servers", async () => {
   const { publicConnectors } = await import("../lib/ether-mcp-catalog.ts");
-  assert.equal(publicConnectors.length, 34);
-  assert.equal(new Set(publicConnectors.map(c => c.id)).size, 34);
-  assert.equal(new Set(publicConnectors.map(c => new URL(c.endpoint(c.sample)).hostname)).size, 34);
+  assert.equal(publicConnectors.length, 35);
+  assert.equal(new Set(publicConnectors.map(c => c.id)).size, 35);
+  assert.equal(new Set(publicConnectors.map(c => new URL(c.endpoint(c.sample)).hostname)).size, 35);
   assert.deepEqual(Object.keys(fixtures).sort(), publicConnectors.map(c => c.id).sort());
   const output = await reply(parse("/mcp"), AbortSignal.timeout(1000), async () => assert.fail("catalog must not fetch"));
-  assert.match(output.reply, /36 connections/);
+  assert.match(output.reply, /43 connections/);
   assert.match(output.reply, /\/github commits/);
   for (const c of publicConnectors) assert.ok(output.reply.includes("/mcp " + c.id + " " + c.sample));
 });

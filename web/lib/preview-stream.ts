@@ -1,6 +1,6 @@
 import type { Artifact } from "./types";
 
-export type PreviewReply = { reply: string; artifacts: Artifact[]; route: string[] };
+export type PreviewReply = { reply: string; artifacts: Artifact[]; route: string[]; evidenceFound?: boolean };
 export type PreviewFrame =
   | { type: "status"; text: string }
   | { type: "delta"; text: string }

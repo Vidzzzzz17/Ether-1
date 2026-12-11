@@ -3,6 +3,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { publicConnectors } from "./ether-mcp-catalog.ts";
+import { isPublicTopic, RemoteMcpError, remoteMcp, remoteMcpReply } from "./ether-mcp-remote.ts";
 import type { PreviewReply } from "./preview-stream";
 
 const repo = "vidit5791/Ether-1";
@@ -17,7 +18,7 @@ export function mcpPreviewEnabled() {
 
 type Connector = (typeof publicConnectors)[number];
 type PublicCommand = { kind: "public"; connector: Connector; query: string };
-type Command = PublicCommand | { kind: "help" } | { kind: "invalid" } | { kind: "builds" } | { kind: "commits" } |
+type Command = PublicCommand | { kind: "remote"; connector: (typeof remoteMcp)[number]; query: string } | { kind: "help" } | { kind: "invalid" } | { kind: "builds" } | { kind: "commits" } |
   { kind: "issue"; number: number } | { kind: "docs"; page: keyof typeof docs };
 export function parseMcpCommand(message: string): Command | undefined {
   if (!/^\/(?:mcp|github|docs)(?:\s|$)/i.test(message)) return;
@@ -25,7 +26,12 @@ export function parseMcpCommand(message: string): Command | undefined {
   const match = /^\/mcp[ \t]+([a-z][a-z0-9-]*)(?:[ \t]+(.+))?$/i.exec(message.trim());
   if (match) {
     const connector = publicConnectors.find(entry => entry.id === match[1].toLowerCase());
-    if (!connector) return { kind: "invalid" };
+    if (!connector) {
+      const remote = remoteMcp.find(entry => entry.id === match[1].toLowerCase());
+      if (!remote) return { kind: "invalid" };
+      const query = match[2]?.trim() ?? remote.sample;
+      return isPublicTopic(query) ? { kind: "remote", connector: remote, query } : { kind: "invalid" };
+    }
     const query = match[2]?.trim() ?? connector.sample;
     if (query.length > 78 || !connector.pattern.test(query)) return { kind: "invalid" };
     return { kind: "public", connector, query };
@@ -99,6 +105,7 @@ async function publicMcpReply({ connector, query }: PublicCommand, requestSignal
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [lookup] }));
   let upstreamError: McpLookupError | undefined;
   let sourceUrl = "";
+  let evidenceFound = false;
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     const args = params.arguments;
     try {
@@ -109,6 +116,7 @@ async function publicMcpReply({ connector, query }: PublicCommand, requestSignal
       sourceUrl = connector.endpoint(args.query);
       const payload = await read(sourceUrl, "json", signal, get, label);
       const rows = connector.project(payload, args.query);
+      evidenceFound = rows.length > 0;
       return { content: [{ type: "text", text: rows.length ? rows.map(row => "• " + row).join("\n") : "No matching public records." }] };
     } catch (error) {
       if (error instanceof McpLookupError) upstreamError = error;
@@ -127,7 +135,7 @@ async function publicMcpReply({ connector, query }: PublicCommand, requestSignal
     const value = Array.isArray(parts) && parts[0]?.type === "text" ? parts[0].text : null;
     if (typeof value !== "string" || !sourceUrl) throw new Error("Invalid lookup result");
     return { reply: label + " · " + query + "\n" + value + "\n\nSource: " + sourceUrl,
-      artifacts: [], route: ["MCP · " + label + " (read-only)"] };
+      artifacts: [], route: ["MCP · " + label + " (read-only)"], evidenceFound };
   } catch (error) {
     if (error instanceof McpLookupError) throw error;
     throw new McpLookupError(503, label + " is unavailable or the lookup was too large. Try again shortly.");
@@ -138,10 +146,18 @@ async function publicMcpReply({ connector, query }: PublicCommand, requestSignal
 
 export async function previewMcpReply(command: Command, requestSignal: AbortSignal, get: Get = fetch): Promise<PreviewReply> {
   if (command.kind === "public") return publicMcpReply(command, requestSignal, get);
+  if (command.kind === "remote") {
+    try { return await remoteMcpReply(command.connector, command.query, requestSignal, get); }
+    catch (error) {
+      if (error instanceof RemoteMcpError) throw new McpLookupError(error.status, error.message);
+      throw error;
+    }
+  }
   const groups = [...new Set(publicConnectors.map(tool => tool.group))];
   const help = [
-    "Read-only MCP: " + (publicConnectors.length + 2) + " connections",
+    "Read-only MCP: " + (publicConnectors.length + remoteMcp.length + 2) + " connections",
     "Use /mcp <source> <public lookup>. Leave out the lookup to run the sample. Only the lookup is sent to that public service; do not enter private information.",
+    "Official remote documentation:\n" + remoteMcp.map(tool => "/mcp " + tool.id + " " + tool.sample + " — " + tool.label).join("\n"),
     "Project:\n/github commits, /github builds, /github issue 12\n/docs architecture, /docs qwen",
     ...groups.map(group => group + ":\n" +
       publicConnectors.filter(tool => tool.group === group).map(tool => "/mcp " + tool.id + " " + tool.sample + " — " + tool.description).join("\n")),

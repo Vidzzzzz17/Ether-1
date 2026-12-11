@@ -3,14 +3,16 @@ import type { PreviewReply } from "./preview-stream";
 
 type Command = NonNullable<ReturnType<typeof parseMcpCommand>>;
 type Step = { label: string; command: Command; key: string };
-export type AgentPlan = { mode: "parallel" | "sequence"; steps: Step[] };
+export type AgentPlan = { mode: "parallel" | "sequence" | "fallback"; steps: Step[] };
 const help = [
   "Agent mode runs up to three read-only public lookups. It doesn't use private accounts or run code.",
   "Try: /agent compare Node.js and Python support dates",
   "Try: /agent check CSS grid compatibility",
   "Try: /agent find fetch on MDN and look up zod on npm",
   "Try: /agent check the latest commits then show the architecture",
-  "Use a named source and public search terms only. Type /mcp to browse all sources.",
+  "Try: /agent how do I configure Azure App Service deployment slots?",
+  "Try: /agent evaluate the npm package zod",
+  "Agent selects sources for supported tasks. Use public search terms only; type /mcp to browse sources.",
 ].join("\n");
 
 export const isAgentRequest = (s: string) => /^\/agent(?:\s|$)/i.test(s);
@@ -24,10 +26,15 @@ const aliases: [string, RegExp][] = [
   ["learn", /^microsoft learn$/i], ["baseline", /^(?:web platform status|baseline)$/i],
   ["debian", /^debian(?: sources)?$/i], ["pubdev", /^pub\.dev$/i], ["jsr", /^jsr$/i],
   ["dictionary", /^wiktionary$/i], ["openverse", /^openverse$/i],
+  ["openai-docs", /^openai(?: docs)?$/i], ["astro-docs", /^astro(?: docs)?$/i],
+  ["cf-docs", /^cloudflare(?: docs)?$/i], ["aws-docs", /^(?:aws|aws knowledge|aws docs)$/i],
+  ["ms-docs", /^microsoft learn mcp$/i], ["next-docs", /^context7$/i],
+  ["registry", /^(?:mcp registry|official mcp registry)$/i],
 ];
 function step(key: string): Step | undefined {
   const command = parseMcpCommand(key);
   switch (command?.kind) {
+    case "remote":
     case "public": return { key, command, label: command.connector.label + " · " + command.query };
     case "builds": return { key, command, label: "GitHub · workflow status" };
     case "commits": return { key, command, label: "GitHub · recent commits" };
@@ -60,6 +67,32 @@ function clause(value: string): Step | undefined {
   return alias ? step("/mcp " + alias + " " + lookup[1]) : undefined;
 }
 
+function inferredPlan(body: string): AgentPlan | undefined {
+  const use = (mode: AgentPlan["mode"], keys: string[]): AgentPlan | undefined => {
+    const selected = keys.map(step);
+    return selected.every(Boolean) ? { mode, steps: selected as Step[] } : undefined;
+  };
+  const packageReview = /^(?:(?:evaluate|check|inspect) (?:the )?npm package |what should i know about the npm package )(@?[a-z0-9][a-z0-9._\/-]{0,55})$/i.exec(body);
+  if (packageReview) return use("parallel", ["/mcp npm " + packageReview[1], "/mcp deps " + packageReview[1]]);
+  if (/^what (?:changed|is new) in ether-01$/i.test(body)) return use("parallel", ["/github commits", "/github builds"]);
+  const question = /^(?:how (?:do i|can i|does|to) |where (?:can i|do i) |what (?:is|are) |explain )(.{2,76})$/i.exec(body);
+  if (!question) return;
+  const subject = question[1];
+  const preferred = [
+    { key: "ms-docs", match: /\b(?:azure|asp\.net|linq|powershell|dotnet|microsoft graph)\b/i, fallback: "learn" },
+    { key: "cf-docs", match: /\b(?:cloudflare|wrangler|workers kv|durable objects)\b/i },
+    { key: "aws-docs", match: /\b(?:aws|amazon s3|amazon ec2|amazon bedrock)\b/i },
+    { key: "astro-docs", match: /\bastro\b/i },
+    { key: "openai-docs", match: /\b(?:openai|responses api)\b/i },
+    { key: "next-docs", match: /\b(?:next\.js|app router)\b/i },
+  ].filter(source => source.match.test(subject));
+  // Mixed products need an explicit compare/lookup rather than guessing intent.
+  if (preferred.length !== 1) return;
+  const provider = preferred[0];
+  return use(provider.fallback ? "fallback" : "parallel",
+    ["/mcp " + provider.key + " " + subject, ...(provider.fallback ? ["/mcp " + provider.fallback + " " + subject] : [])]);
+}
+
 export function planAgent(message: string): AgentPlan | undefined {
   if (!isAgentRequest(message) || message.length > 330 || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(message)) return;
   const body = message.replace(/^\/agent\s*/i, "").trim().replace(/[?!]+$/, "");
@@ -81,7 +114,10 @@ export function planAgent(message: string): AgentPlan | undefined {
     if (sections.length > 3) return;
     found = sections.map(clause);
   }
-  if (!found.length || found.some(x => !x)) return;
+  if (!found.length || found.some(x => !x)) {
+    // Never fall back to a partial interpretation of a multi-action request.
+    return / (?:and |or )?(?:then|send|write|delete|execute|run) /i.test(body) ? undefined : inferredPlan(body);
+  }
   const steps = [...new Map((found as Step[]).map(x => [x.key, x])).values()];
   return { mode, steps };
 }
@@ -91,7 +127,7 @@ type Runner = typeof previewMcpReply;
 export async function runAgent(plan: AgentPlan | undefined, requestSignal: AbortSignal,
   progress: (text: string) => void = () => {}, run: Runner = previewMcpReply): Promise<PreviewReply> {
   if (!plan || !plan.steps.length || plan.steps.length > 3) return { reply: help, artifacts: [], route: ["Agent · No tools called"] };
-  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(18_000)]);
+  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(28_000)]);
   let completed = 0;
   const fetchStep = async (step: Step): Promise<Outcome> => {
     if (signal.aborted) return { reason: "Stopped before this lookup." };
@@ -104,18 +140,28 @@ export async function runAgent(plan: AgentPlan | undefined, requestSignal: Abort
       if (!signal.aborted && completed < plan.steps.length) progress(completed + "/" + plan.steps.length + " lookups finished…");
     }
   };
-  progress("Checking " + plan.steps.map(s => s.label.split(" · ")[0]).join(", ") + "…");
   const outcomes: Outcome[] = [];
-  if (plan.mode === "sequence") {
-    for (const step of plan.steps) outcomes.push(await fetchStep(step));
-  } else outcomes.push(...await Promise.all(plan.steps.map(fetchStep)));
-  const count = outcomes.filter(o => "result" in o).length;
+  if (plan.mode === "fallback") {
+    for (const step of plan.steps) {
+      if (signal.aborted) break;
+      progress((outcomes.length ? "Trying a backup source: " : "Checking ") + step.label.split(" · ")[0] + "…");
+      const result = await fetchStep(step);
+      outcomes.push(result);
+      if ("result" in result && result.result.evidenceFound !== false) break;
+    }
+  } else {
+    progress("Checking " + plan.steps.map(s => s.label.split(" · ")[0]).join(", ") + "…");
+    if (plan.mode === "sequence") {
+      for (const step of plan.steps) outcomes.push(await fetchStep(step));
+    } else outcomes.push(...await Promise.all(plan.steps.map(fetchStep)));
+  }
+  const count = outcomes.filter(o => "result" in o && o.result.evidenceFound !== false).length;
   return {
     reply: (count === outcomes.length ? "Checked " + count + " public " + (count === 1 ? "source." : "lookups.") :
       count + " of " + outcomes.length + " public lookups returned results.") +
       "\n\n" + outcomes.map((o, i) => (i + 1) + ". " + plan.steps[i].label + "\n" + ("result" in o ? o.result.reply : o.reason)).join("\n\n"),
     artifacts: outcomes.flatMap(o => "result" in o ? o.result.artifacts : []),
-    route: ["Agent · " + count + "/" + plan.steps.length + " read-only lookups",
+    route: ["Agent · " + count + "/" + outcomes.length + " read-only lookups",
       ...outcomes.flatMap(o => "result" in o ? o.result.route : [])],
   };
 }

@@ -68,3 +68,35 @@ test("browser compatibility recipe combines Baseline data and MDN docs", () => {
   assert.deepEqual(planAgent("/agent find LINQ on Microsoft Learn and look up @std/path on JSR").steps.map(x => x.key),
     ["/mcp learn LINQ", "/mcp jsr @std/path"]);
 });
+
+test("Agent infers a docs provider from the technical goal rather than making the user name a tool", () => {
+  assert.equal(planAgent("/agent how do I configure Workers KV bindings?").steps[0].key,
+    "/mcp cf-docs configure Workers KV bindings");
+  const p = planAgent("/agent how do I configure Azure App Service deployment slots?");
+  assert.equal(p.mode,"fallback");
+  assert.deepEqual(p.steps.map(x=>x.command.connector.id),["ms-docs","learn"]);
+  assert.equal(planAgent("/agent how do I compare Azure and AWS storage?"),undefined);
+  assert.equal(planAgent("/agent how do I configure AWS with this password?"),undefined);
+  assert.equal(planAgent("/agent how do I configure AWS and then write an email?"),undefined);
+  assert.equal(planAgent("/agent evaluate the npm package zod").steps.length,2);
+});
+
+test("Agent uses a fixed fallback only when the primary produces no evidence", async () => {
+  const p = planAgent("/agent how do I configure Azure App Service deployment slots?");
+  const picked = [];
+  const visible = await runAgent(p,AbortSignal.timeout(2000),undefined,async cmd => {
+    picked.push([cmd.connector.id,cmd.query]);
+    return cmd.connector.id === "ms-docs"
+      ? {reply:"No results. Visit https://example.net",artifacts:[],route:[],evidenceFound:false}
+      : {reply:"Public references",artifacts:[],route:[],evidenceFound:true};
+  });
+  assert.deepEqual(picked,[["ms-docs","configure Azure App Service deployment slots"],
+    ["learn","configure Azure App Service deployment slots"]]);
+  assert.match(visible.route[0], /1\/2/);
+  picked.length=0;
+  await runAgent(p,AbortSignal.timeout(2000),undefined,async cmd => {
+    picked.push(cmd.connector.id);
+    return {reply:"Found docs",artifacts:[],route:[],evidenceFound:true};
+  });
+  assert.deepEqual(picked,["ms-docs"]);
+});

@@ -1,9 +1,9 @@
-import { McpLookupError, parseMcpCommand, previewMcpReply } from "./ether-mcp.ts";
+import { executeHarness, makeStep as step } from "./ether-agent-harness.ts";
+import type { AgentEvent, AgentPlan, AgentStep as Step } from "./ether-agent-harness.ts";
+import { previewMcpReply } from "./ether-mcp.ts";
+import { isPublicTopic } from "./ether-mcp-remote.ts";
 import type { PreviewReply } from "./preview-stream";
 
-type Command = NonNullable<ReturnType<typeof parseMcpCommand>>;
-type Step = { label: string; command: Command; key: string };
-export type AgentPlan = { mode: "parallel" | "sequence" | "fallback"; steps: Step[] };
 const help = [
   "Agent mode runs up to three read-only public lookups. It doesn't use private accounts or run code.",
   "Try: /agent compare Node.js and Python support dates",
@@ -12,6 +12,7 @@ const help = [
   "Try: /agent check the latest commits then show the architecture",
   "Try: /agent how do I configure Azure App Service deployment slots?",
   "Try: /agent evaluate the npm package zod",
+  "Try: /agent research CSS container queries",
   "Agent selects sources for supported tasks. Use public search terms only; type /mcp to browse sources.",
 ].join("\n");
 
@@ -31,18 +32,6 @@ const aliases: [string, RegExp][] = [
   ["ms-docs", /^microsoft learn mcp$/i], ["next-docs", /^context7$/i],
   ["registry", /^(?:mcp registry|official mcp registry)$/i],
 ];
-function step(key: string): Step | undefined {
-  const command = parseMcpCommand(key);
-  switch (command?.kind) {
-    case "remote":
-    case "public": return { key, command, label: command.connector.label + " · " + command.query };
-    case "builds": return { key, command, label: "GitHub · workflow status" };
-    case "commits": return { key, command, label: "GitHub · recent commits" };
-    case "issue": return { key, command, label: "GitHub · issue #" + command.number };
-    case "docs": return { key, command, label: "Project Docs · " + command.page };
-  }
-}
-
 const products = new Map([["node.js", "nodejs"], ["nodejs", "nodejs"], ["node", "nodejs"],
   ["python", "python"], ["ruby", "ruby"], ["go", "go"], ["php", "php"], ["java", "java"],
   ["postgresql", "postgresql"], ["postgres", "postgresql"]]);
@@ -122,46 +111,76 @@ export function planAgent(message: string): AgentPlan | undefined {
   return { mode, steps };
 }
 
-type Outcome = { result: PreviewReply } | { reason: string };
+const researchWorkflows = ["web", "papers", "azure", "cloudflare", "aws", "astro", "openai", "nextjs"] as const;
+type Workflow = typeof researchWorkflows[number];
+export type AgentPlanner = (topic: string, signal: AbortSignal) => Promise<string>;
+
+export function researchTopic(message: string): string | undefined {
+  const topic = /^\/agent research (.{2,77})$/i.exec(message.trim())?.[1].trim();
+  if (!topic || !isPublicTopic(topic)) return;
+  return topic;
+}
+
+function defaultWorkflow(topic: string): Workflow {
+  const matches: [Workflow, RegExp][] = [
+    ["azure", /\b(?:azure|linq|powershell|asp\.net|microsoft graph)\b/i],
+    ["cloudflare", /\b(?:cloudflare|wrangler|workers kv|durable objects)\b/i],
+    ["aws", /\b(?:aws|amazon s3|amazon ec2)\b/i],
+    ["astro", /\bastro\b/i], ["openai", /\b(?:openai|responses api)\b/i],
+    ["nextjs", /\b(?:next\.js|app router)\b/i],
+    ["web", /\b(?:css|html|javascript|web api|browser)\b/i],
+  ];
+  return matches.find(([, pattern]) => pattern.test(topic))?.[0] ?? "papers";
+}
+
+function researchPlan(topic: string, choice: Workflow): AgentPlan | undefined {
+  const table: Record<Workflow, [AgentPlan["mode"], ...string[]]> = {
+    web: ["coverage", "mdn", "wiki", "books"],
+    papers: ["coverage", "crossref", "datacite", "wiki"],
+    azure: ["fallback", "ms-docs", "learn"],
+    cloudflare: ["parallel", "cf-docs"],
+    aws: ["parallel", "aws-docs"],
+    astro: ["parallel", "astro-docs"],
+    openai: ["parallel", "openai-docs"],
+    nextjs: ["parallel", "next-docs"],
+  };
+  const [mode,...ids] = table[choice];
+  const steps = ids.map(id => step("/mcp " + id + " " + topic));
+  return steps.every(Boolean) ? { mode, steps: steps as Step[] } : undefined;
+}
+
+export function parsePlannerChoice(raw: string): Workflow | undefined {
+  if (typeof raw !== "string" || raw.length > 160) return;
+  try {
+    const cleaned = raw.trim().replace(/^```json\s*([\s\S]*?)\s*```$/i, "$1");
+    const value = JSON.parse(cleaned);
+    if (value && typeof value === "object" && !Array.isArray(value) &&
+        Object.keys(value).length === 1 && researchWorkflows.includes(value.workflow)) return value.workflow;
+  } catch { /* Not a valid recipe choice. */ }
+}
+
+export async function planResearch(topic: string, caller: AbortSignal, planner?: AgentPlanner,
+    progress: (status: string) => void = () => {}): Promise<{plan?: AgentPlan; mode:"qwen"|"built-in"}> {
+  if (caller.aborted || !isPublicTopic(topic)) return {mode:"built-in"};
+  let selected: Workflow | undefined;
+  if (planner) {
+    progress("Asking the configured Qwen planner to choose a read-only workflow…");
+    const deadline = AbortSignal.any([caller, AbortSignal.timeout(6000)]);
+    try {
+      // Never wait on a planner after its deadline, even if an implementation
+      // ignores cancellation. Its late return cannot launch any tools.
+      const stopped = new Promise<never>((_, reject) => deadline.addEventListener("abort", () => reject(deadline.reason), {once:true}));
+      selected = parsePlannerChoice(await Promise.race([planner(topic, deadline), stopped]));
+    } catch { /* A failed or invalid model plan can only use the fixed policy below. */ }
+  }
+  if (caller.aborted) return {mode:"built-in"};
+  return { plan: researchPlan(topic, selected ?? defaultWorkflow(topic)), mode:selected?"qwen":"built-in" };
+}
+
 type Runner = typeof previewMcpReply;
 export async function runAgent(plan: AgentPlan | undefined, requestSignal: AbortSignal,
-  progress: (text: string) => void = () => {}, run: Runner = previewMcpReply): Promise<PreviewReply> {
-  if (!plan || !plan.steps.length || plan.steps.length > 3) return { reply: help, artifacts: [], route: ["Agent · No tools called"] };
-  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(28_000)]);
-  let completed = 0;
-  const fetchStep = async (step: Step): Promise<Outcome> => {
-    if (signal.aborted) return { reason: "Stopped before this lookup." };
-    try { return { result: await run(step.command, signal) }; }
-    catch (error) {
-      return { reason: signal.aborted ? "Lookup window ended." :
-        error instanceof McpLookupError ? error.message : "This lookup did not finish." };
-    } finally {
-      completed++;
-      if (!signal.aborted && completed < plan.steps.length) progress(completed + "/" + plan.steps.length + " lookups finished…");
-    }
-  };
-  const outcomes: Outcome[] = [];
-  if (plan.mode === "fallback") {
-    for (const step of plan.steps) {
-      if (signal.aborted) break;
-      progress((outcomes.length ? "Trying a backup source: " : "Checking ") + step.label.split(" · ")[0] + "…");
-      const result = await fetchStep(step);
-      outcomes.push(result);
-      if ("result" in result && result.result.evidenceFound !== false) break;
-    }
-  } else {
-    progress("Checking " + plan.steps.map(s => s.label.split(" · ")[0]).join(", ") + "…");
-    if (plan.mode === "sequence") {
-      for (const step of plan.steps) outcomes.push(await fetchStep(step));
-    } else outcomes.push(...await Promise.all(plan.steps.map(fetchStep)));
-  }
-  const count = outcomes.filter(o => "result" in o && o.result.evidenceFound !== false).length;
-  return {
-    reply: (count === outcomes.length ? "Checked " + count + " public " + (count === 1 ? "source." : "lookups.") :
-      count + " of " + outcomes.length + " public lookups returned results.") +
-      "\n\n" + outcomes.map((o, i) => (i + 1) + ". " + plan.steps[i].label + "\n" + ("result" in o ? o.result.reply : o.reason)).join("\n\n"),
-    artifacts: outcomes.flatMap(o => "result" in o ? o.result.artifacts : []),
-    route: ["Agent · " + count + "/" + outcomes.length + " read-only lookups",
-      ...outcomes.flatMap(o => "result" in o ? o.result.route : [])],
-  };
+  progress: (text: string) => void = () => {}, run: Runner = previewMcpReply,
+  observe?: (event: AgentEvent) => void): Promise<PreviewReply> {
+  if (!plan) return { reply: help, artifacts: [], route: ["Agent · No tools called"] };
+  return executeHarness(plan, requestSignal, { progress, observe }, run);
 }

@@ -124,6 +124,7 @@ In the protected preview, try the **Agent** button or type these in chat:
 - `/agent check CSS grid compatibility` (Web Platform Status and MDN)
 - `/agent how do I configure Azure App Service deployment slots?`
 - `/agent evaluate the npm package zod`
+- `/agent research CSS container queries`
 - `/agent find fetch on MDN and look up zod on npm`
 - `/agent check the latest commits then show the architecture`
 
@@ -133,9 +134,12 @@ separately from verified results. Independent lookups run in parallel; use
 `then` for ordered requests. For supported tasks, it selects sources from the goal without needing tool names.
 For Microsoft documentation, it can fall back to the public Learn search
 if the official MCP returns no references or is unavailable. Only a fixed
-fallback may run; results never decide what to call. This is app-level routing,
-not Qwen selecting or chaining tools. It does not send tool results to the model or to another
-source. Unsupported or ambiguous requests show examples instead of guessing.
+fallback may run; results never decide what to call. Explicit research can
+optionally ask a configured Qwen bridge to select a predefined read-only
+workflow. There is no free-form tool execution, and results are never fed
+into the planner. See the [Agent runtime harness and hooks](docs/AGENT-HARNESS.md)
+for guardrails and configuration. Unsupported or ambiguous requests show
+examples instead of guessing.
 
 Official remote documentation: [Cloudflare](https://github.com/cloudflare/mcp-server-cloudflare),
 [Microsoft Learn](https://learn.microsoft.com/en-us/training/support/mcp),

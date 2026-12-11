@@ -41,7 +41,7 @@ test("real MCP transport runs two parallel lookups; a failure preserves successf
     }));
   assert.equal(called.length, 2);
   assert.match(progress[0], /MDN Web Docs, npm/);
-  assert.match(answer.reply,/1 of 2 public lookups returned results/);
+  assert.match(answer.reply,/1 of 2 public lookups returned evidence/);
   assert.match(answer.reply,/Fetch API/);
   assert.match(answer.reply,/npm is limiting requests/);
   assert.deepEqual(answer.route,["Agent · 1/2 read-only lookups","MCP · MDN Web Docs (read-only)"]);

@@ -164,4 +164,64 @@ export const publicConnectors: readonly Connector[] = [
     endpoint: q => url("https://api.datacite.org/dois", { query: q, "page[size]": "3" }),
     project: d => lines(obj(d)?.data, x => { const a = obj(x.attributes);
       return line(obj(first(a?.titles))?.title, a?.doi, a?.publicationYear, obj(a?.types)?.resourceTypeGeneral); }) },
+  { id: "learn", label: "Microsoft Learn", group: "Coding and models", description: "Public developer documentation search", sample: "LINQ", pattern: words,
+    endpoint: q => url("https://learn.microsoft.com/api/search", { search: q, locale: "en-us", "$top": "3" }),
+    project: d => lines(obj(d)?.results, x => line(x.title, x.description,
+      typeof x.url === "string" && /^https:\/\/learn\.microsoft\.com\/en-us\/[a-zA-Z0-9/%_-]+$/.test(x.url) ? x.url : "")) },
+  { id: "baseline", label: "Web Platform Status", group: "Coding and models", description: "Browser compatibility by web feature ID", sample: "grid", pattern: /^[a-z][a-z0-9-]{0,59}$/,
+    endpoint: q => "https://api.webstatus.dev/v1/features/" + q,
+    project: d => {
+      const x = obj(d), status = obj(x?.baseline);
+      const implementations = obj(x?.browser_implementations);
+      const versions = ["chrome", "edge", "firefox", "safari"].flatMap(browser => {
+        const support = obj(implementations?.[browser]);
+        return support?.status === "available" && text(support.version) ? [browser + " " + text(support.version)] : [];
+      }).join(", ");
+      const baseline = status?.status === "widely" ? "widely available" : status?.status === "newly" ? "newly available" :
+        status?.status === "limited" ? "limited availability" : "no Baseline status";
+      return one(x?.name, baseline, status?.high_date, versions);
+    } },
+  { id: "debian", label: "Debian Sources", group: "Packages", description: "Debian source package versions and suites", sample: "git", pattern: /^[a-z0-9][a-z0-9+.-]{0,59}$/,
+    endpoint: q => "https://sources.debian.org/api/src/" + enc(q) + "/",
+    project: d => {
+      const x = obj(d);
+      if (x?.error === 404) return [];
+      return lines(x?.versions, v => line(x?.package, v.version, arr(v.suites).map(text).filter(Boolean).slice(0, 4).join(", ")));
+    } },
+  { id: "pubdev", label: "pub.dev", group: "Packages", description: "Public Dart or Flutter package release", sample: "http", pattern: /^[a-z][a-z0-9_]{0,59}$/,
+    endpoint: q => "https://pub.dev/api/packages/" + q,
+    project: d => {
+      const x = obj(d), release = obj(x?.latest), spec = obj(release?.pubspec);
+      return one(x?.name, release?.version, spec?.description, obj(spec?.environment)?.sdk);
+    } },
+  { id: "jsr", label: "JSR", group: "Packages", description: "JavaScript Registry package and runtime support", sample: "@std/path",
+    pattern: /^@[a-z0-9][a-z0-9-]{0,25}\/[a-z0-9][a-z0-9-]{0,35}$/,
+    endpoint: q => { const [scope, pkg] = q.slice(1).split("/"); return "https://jsr.io/api/scopes/" + scope + "/packages/" + pkg; },
+    project: d => {
+      const x = obj(d), scope = text(x?.scope), packageName = text(x?.name);
+      if (!scope || !packageName) throw new Error("Unexpected source format");
+      const support = obj(x?.runtimeCompat);
+      const runtimes = ["browser", "node", "deno", "bun", "workerd"].filter(runtime => support?.[runtime] === true).join(", ");
+      return one("@" + scope + "/" + packageName, x?.latestVersion, x?.description, runtimes);
+    } },
+  { id: "dictionary", label: "Wiktionary", group: "Research and reference", description: "English dictionary definitions", sample: "serendipity",
+    pattern: /^[a-z][a-z'-]{0,49}$/i,
+    endpoint: q => "https://en.wiktionary.org/api/rest_v1/page/definition/" + enc(q.toLowerCase()),
+    project: (d, q) => {
+      const en = obj(d)?.en;
+      if (en === undefined) return [];
+      return lines(en, entry => {
+        const definition = obj(first(entry.definitions))?.definition;
+        const plain = typeof definition === "string" ? definition.replace(/<[^>]*>/g, "") : "";
+        return plain ? line(q, entry.partOfSpeech, plain) : "";
+      });
+    } },
+  { id: "openverse", label: "Openverse", group: "Research and reference", description: "Search openly licensed images by topic", sample: "moon", pattern: words,
+    endpoint: q => url("https://api.openverse.org/v1/images/", { q, page_size: "3" }),
+    project: d => lines(obj(d)?.results, x => {
+      if (typeof x.id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x.id)) return "";
+      const lic = typeof x.license === "string" ? x.license.toUpperCase() : "";
+      const description = line(x.title, x.creator, lic, x.license_version);
+      return description ? description + " · https://openverse.org/image/" + x.id : "";
+    }) },
 ];

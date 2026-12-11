@@ -93,16 +93,23 @@ const fixtures = {
   deps: { versions: [{ versionKey: { name: "zod", version: "4.0.0" }, isDefault: true }] },
   docker: { name: "alpine", images: [{ architecture: "amd64" }] },
   datacite: { data: [{ attributes: { titles: [{ title: "Example research data" }], doi: "10.1234/example" } }] },
+  learn: { results: [{ title: "LINQ", description: "Query reference", url: "https://learn.microsoft.com/en-us/dotnet/csharp/linq/" }] },
+  baseline: { name: "Grid", baseline: { status: "widely" }, browser_implementations: { firefox: { status: "available", version: "52" } } },
+  debian: { package: "git", versions: [{ version: "2.51", suites: ["stable"] }] },
+  pubdev: { name: "http", latest: { version: "1.7.0", pubspec: { description: "HTTP library", environment: { sdk: "^3.5.0" } } } },
+  jsr: { scope: "std", name: "path", latestVersion: "1.0.9", runtimeCompat: { node: true } },
+  dictionary: { en: [{ partOfSpeech: "Noun", definitions: [{ definition: "A fortunate <a>discovery</a>." }] }] },
+  openverse: { results: [{ id: "79725d88-81f9-41e8-8f6c-b7dc0bbfcbea", title: "Moon", license: "by", license_version: "2.0" }] },
   quakes: { features: [{ properties: { place: "Pacific Ocean", mag: 4.3, time: 0 } }] },
 };
-test("new catalog advertises 27 distinct public services and both existing servers", async () => {
+test("new catalog advertises 34 distinct public services and both existing servers", async () => {
   const { publicConnectors } = await import("../lib/ether-mcp-catalog.ts");
-  assert.equal(publicConnectors.length, 27);
-  assert.equal(new Set(publicConnectors.map(c => c.id)).size, 27);
-  assert.equal(new Set(publicConnectors.map(c => new URL(c.endpoint(c.sample)).hostname)).size, 27);
+  assert.equal(publicConnectors.length, 34);
+  assert.equal(new Set(publicConnectors.map(c => c.id)).size, 34);
+  assert.equal(new Set(publicConnectors.map(c => new URL(c.endpoint(c.sample)).hostname)).size, 34);
   assert.deepEqual(Object.keys(fixtures).sort(), publicConnectors.map(c => c.id).sort());
   const output = await reply(parse("/mcp"), AbortSignal.timeout(1000), async () => assert.fail("catalog must not fetch"));
-  assert.match(output.reply, /29 connections/);
+  assert.match(output.reply, /36 connections/);
   assert.match(output.reply, /\/github commits/);
   for (const c of publicConnectors) assert.ok(output.reply.includes("/mcp " + c.id + " " + c.sample));
 });

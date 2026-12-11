@@ -7,6 +7,7 @@ export type AgentPlan = { mode: "parallel" | "sequence"; steps: Step[] };
 const help = [
   "Agent mode runs up to three read-only public lookups. It doesn't use private accounts or run code.",
   "Try: /agent compare Node.js and Python support dates",
+  "Try: /agent check CSS grid compatibility",
   "Try: /agent find fetch on MDN and look up zod on npm",
   "Try: /agent check the latest commits then show the architecture",
   "Use a named source and public search terms only. Type /mcp to browse all sources.",
@@ -20,6 +21,9 @@ const aliases: [string, RegExp][] = [
   ["deps", /^deps\.dev$/i], ["lifecycle", /^endoflife\.date$/i],
   ["hf", /^hugging face$/i], ["wiki", /^wikipedia$/i], ["crossref", /^crossref$/i],
   ["datacite", /^datacite$/i], ["books", /^open library$/i],
+  ["learn", /^microsoft learn$/i], ["baseline", /^(?:web platform status|baseline)$/i],
+  ["debian", /^debian(?: sources)?$/i], ["pubdev", /^pub\.dev$/i], ["jsr", /^jsr$/i],
+  ["dictionary", /^wiktionary$/i], ["openverse", /^openverse$/i],
 ];
 function step(key: string): Step | undefined {
   const command = parseMcpCommand(key);
@@ -62,7 +66,12 @@ export function planAgent(message: string): AgentPlan | undefined {
   let mode: AgentPlan["mode"] = "parallel";
   let found: (Step | undefined)[];
   const comparison = /^compare (.+?) (?:and|vs\.?|with) (.+?) support dates$/i.exec(body);
-  if (comparison) {
+  const compatibility = /^check (.{1,55}?) compatibility$/i.exec(body);
+  if (compatibility) {
+    const name = compatibility[1].trim();
+    const key = name.toLowerCase().replace(/^css /, "").replace(/ +/g, "-");
+    found = [step("/mcp baseline " + key), step("/mcp mdn " + name)];
+  } else if (comparison) {
     found = [lifecycle(comparison[1]), lifecycle(comparison[2])];
     if (found[0]?.key === found[1]?.key) return;
   } else {

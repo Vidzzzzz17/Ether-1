@@ -59,3 +59,12 @@ test("ordered lookups preserve order; cancellation prevents subsequent calls", a
   assert.deepEqual(start, ["commits"]);
   assert.match(result.reply,/Stopped before this lookup/);
 });
+
+test("browser compatibility recipe combines Baseline data and MDN docs", () => {
+  const p = planAgent("/agent check CSS grid compatibility");
+  assert.equal(p.mode, "parallel");
+  assert.deepEqual(p.steps.map(x => x.key), ["/mcp baseline grid", "/mcp mdn CSS grid"]);
+  assert.equal(planAgent("/agent check https://evil.example compatibility"), undefined);
+  assert.deepEqual(planAgent("/agent find LINQ on Microsoft Learn and look up @std/path on JSR").steps.map(x => x.key),
+    ["/mcp learn LINQ", "/mcp jsr @std/path"]);
+});

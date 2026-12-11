@@ -96,17 +96,17 @@ In the chat composer, send `/mcp` for a list. Try:
 - `/github issue 12`: read an Ether-01 public issue by number.
 - `/docs architecture` or `/docs qwen`: read a pinned project-doc excerpt with its source.
 
-The catalog contains 29 built-in read-only MCP servers: GitHub and Project Docs
-plus 27 independent public sources. Try `/mcp npm zod`, `/mcp maven junit:junit`,
+The catalog contains 36 built-in read-only MCP servers: GitHub and Project Docs
+plus 34 independent public sources. Try `/mcp npm zod`, `/mcp maven junit:junit`,
 `/mcp hf Qwen3.5-2B`, `/mcp crossref attention is all you need`, or
 `/mcp worldbank IND`. Run `/mcp` for every command and its example. If a
 source command has no lookup term, it runs the example.
 
 | Category | Sources |
 | --- | --- |
-| Packages | npm, PyPI, crates.io, Go Module Proxy, RubyGems, Packagist, NuGet, Maven Central, Hex, Homebrew, CocoaPods, deps.dev, Docker Hub |
-| Coding and models | Hugging Face, GitLab, Stack Overflow, Hacker News, MDN Web Docs, endoflife.date |
-| Research and reference | Wikipedia, Wikidata, Open Library, Crossref, Research Organization Registry, DataCite |
+| Packages | npm, PyPI, crates.io, Go Module Proxy, RubyGems, Packagist, NuGet, Maven Central, Hex, Homebrew, CocoaPods, deps.dev, Docker Hub, Debian Sources, pub.dev, JSR |
+| Coding and models | Hugging Face, GitLab, Stack Overflow, Hacker News, MDN Web Docs, endoflife.date, Microsoft Learn, Web Platform Status |
+| Research and reference | Wikipedia, Wikidata, Open Library, Crossref, Research Organization Registry, DataCite, Wiktionary, Openverse |
 | Public data | World Bank, USGS Earthquakes |
 
 The backend opens a real MCP SDK client session with only the selected built-in
@@ -121,6 +121,7 @@ routing and model weights are unchanged.
 In the protected preview, try the **Agent** button or type these in chat:
 
 - `/agent compare Node.js and Python support dates`
+- `/agent check CSS grid compatibility` (Web Platform Status and MDN)
 - `/agent find fetch on MDN and look up zod on npm`
 - `/agent check the latest commits then show the architecture`
 

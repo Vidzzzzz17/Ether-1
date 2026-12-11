@@ -1,3 +1,4 @@
+import { McpLookupError, mcpPreviewEnabled, parseMcpCommand, previewMcpReply } from "@/lib/ether-mcp";
 import { pilotConfigured, requireInferenceAccess } from "@/lib/inference-access";
 import { previewEnabled, samePreviewOrigin } from "@/lib/preview-access";
 import { qwenBridgeConfigured, QwenBridgeError, qwenPipelineReply } from "@/lib/qwen-bridge";
@@ -60,6 +61,17 @@ export async function POST(request: Request) {
   if ("response" in access) return access.response;
   const id = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() || "preview";
   if (access.mode==="preview" && !allow(id)) return fail(429, "The preview has a short per-minute limit. Try again in a minute.");
+  const mcp = parseMcpCommand(message);
+  if (mcp) {
+    if (access.mode !== "preview" || !mcpPreviewEnabled()) return fail(404, "MCP tools aren't enabled here.");
+    if (payload.document !== undefined) return fail(400, "Remove the attachment before running an MCP command.");
+    try {
+      return Response.json(await previewMcpReply(mcp, request.signal), { headers: { "Cache-Control": "no-store" } });
+    } catch (error) {
+      if (error instanceof McpLookupError) return fail(error.status, error.message);
+      return fail(503, "The MCP lookup did not finish.");
+    }
+  }
   const useQwen = qwenBridgeConfigured();
   const identity = !useQwen && !payload.document && builtInIdentity(message, configuredBackend());
   if (identity) return Response.json({ reply: identity, artifacts: [], route: ["Ether-01 · Built-in identity"] });

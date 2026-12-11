@@ -82,3 +82,25 @@ See [the architecture and verification map](docs/ARCHITECTURE.md) for the browse
 The [authenticated pilot setup](docs/ARCHITECTURE.md#authenticated-pilot-off-by-default) is opt-in and not deployed live. It includes per-user and shared request limits.
 
 **Current direction:** [Ether 01 Qwen text-only pipeline](docs/ETHER-01-QWEN.md). This supersedes the earlier preview experiments as the intended architecture; the basic keyless preview is not the Qwen pipeline.
+
+## Ether-01 MCP preview
+
+Set `ETHER_ENABLE_READ_ONLY_MCP=1` on the web preview (or in `web/.env.local`
+for development). For hosted staging, keep Vercel Deployment Protection enabled.
+The tools are unavailable on production even if the flag is set there.
+
+In the chat composer, send `/mcp` for a list. Try:
+
+- `/github commits`: recent public commits on the default branch.
+- `/github builds`: recent public Actions workflow status for this repository.
+- `/github issue 12`: read an Ether-01 public issue by number.
+- `/docs architecture` or `/docs qwen`: read a pinned project-doc excerpt with its source.
+
+The web backend opens an MCP SDK client session to one of two built-in servers,
+GitHub or Project Docs. This is a credential-free preview: the GitHub server is
+an Ether-01 wrapper over public GitHub data, not the official remote GitHub MCP
+server. No arbitrary repository, URL, file path, write, shell, or private account
+access is available. Commands make a single allowlisted call and do not send chat
+history, attached files, or tool output to a model provider. GitHub's public
+request limits may temporarily block a lookup. Normal Qwen chat is unchanged;
+automatic tool selection is not part of this preview.

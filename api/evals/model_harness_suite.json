@@ -1,0 +1,9 @@
+{
+  "suite_id": "ether-01-local-coding-v1",
+  "tasks": {
+    "slice_prefix": {"language": "python", "kind": "functional", "cases": 109},
+    "rotate": {"language": "python", "kind": "functional", "cases": 107},
+    "days_since": {"language": "python", "kind": "functional", "cases": 107},
+    "last_index": {"language": "java", "kind": "static", "cases": 0}
+  }
+}

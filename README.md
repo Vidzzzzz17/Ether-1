@@ -133,3 +133,5 @@ or chaining tools. It does not send tool results to the model or to another
 source. Unsupported or ambiguous requests show examples instead of guessing.
 
 Run the MCP tests with Node 24: `cd web && node --test tests/mcp.test.mjs`.
+
+For local adaptation and release review, see the [Ether-01 model evaluation harness](docs/MODEL-HARNESS.md).

@@ -1,3 +1,4 @@
+import { isAgentRequest, planAgent, runAgent } from "@/lib/ether-agent";
 import { McpLookupError, mcpPreviewEnabled, parseMcpCommand, previewMcpReply } from "@/lib/ether-mcp";
 import { pilotConfigured, requireInferenceAccess } from "@/lib/inference-access";
 import { previewEnabled, samePreviewOrigin } from "@/lib/preview-access";
@@ -12,17 +13,17 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const limits = new Map<string, { count: number; until: number }>();
-function allow(key: string) {
+function allow(key: string, cost = 1) {
   const now = Date.now();
   for (const [client, row] of limits) if (row.until <= now) limits.delete(client);
   const row = limits.get(key);
   if (!row) {
     if (limits.size >= 256) return false;
-    limits.set(key, { count: 1, until: now + 60_000 });
+    limits.set(key, { count: cost, until: now + 60_000 });
     return true;
   }
-  if (row.count >= 6) return false;
-  row.count++;
+  if (row.count + cost > 6) return false;
+  row.count += cost;
   return true;
 }
 const fail = (status: number, detail: string) => Response.json({ detail }, { status,
@@ -60,7 +61,32 @@ export async function POST(request: Request) {
   const access=await requireInferenceAccess(request,"chat");
   if ("response" in access) return access.response;
   const id = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() || "preview";
-  if (access.mode==="preview" && !allow(id)) return fail(429, "The preview has a short per-minute limit. Try again in a minute.");
+  const agent = isAgentRequest(message);
+  const plan = agent && access.mode === "preview" && mcpPreviewEnabled() ? planAgent(message) : undefined;
+  if (access.mode === "preview" && !allow(id, plan?.steps.length ?? 1)) return fail(429, "The preview has a short per-minute limit. Try again in a minute.");
+  if (agent) {
+    if (access.mode !== "preview" || !mcpPreviewEnabled()) return fail(404, "Agent mode isn't enabled here.");
+    if (payload.document !== undefined) return fail(400, "Remove the attachment before running a public Agent lookup.");
+    const noStore = { "Cache-Control": "no-store" };
+    if (payload.stream !== true || !plan) return Response.json(await runAgent(plan, request.signal), { headers: noStore });
+    const cancel = new AbortController();
+    const signal = AbortSignal.any([request.signal, cancel.signal]);
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const emit = (frame: PreviewFrame) => {
+          if (!cancel.signal.aborted) controller.enqueue(encoder.encode(JSON.stringify(frame) + "\n"));
+        };
+        void runAgent(plan, signal, text => emit({ type: "status", text })).then(
+          result => emit({ type: "done", result }),
+          () => emit({ type: "error", detail: "Agent mode could not finish this request." }),
+        ).finally(() => { if (!cancel.signal.aborted) controller.close(); });
+      },
+      cancel() { cancel.abort(); },
+    });
+    return new Response(body, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-store, no-transform", "X-Content-Type-Options": "nosniff" } });
+  }
   const mcp = parseMcpCommand(message);
   if (mcp) {
     if (access.mode !== "preview" || !mcpPreviewEnabled()) return fail(404, "MCP tools aren't enabled here.");

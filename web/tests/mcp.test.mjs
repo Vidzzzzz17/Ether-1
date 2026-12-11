@@ -88,16 +88,21 @@ const fixtures = {
   crossref: { message: { items: [{ title: ["A paper"], DOI: "10.1000/test" }] } },
   ror: { items: [{ names: [{ types: ["ror_display"], value: "IIT Bombay" }] }] },
   worldbank: [{}, [{ name: "India" }]],
+  mdn: { documents: [{ title: "Fetch API", mdn_url: "/en-US/docs/Web/API/Fetch_API" }] },
+  lifecycle: { result: { releases: [{ label: "24 (LTS)", isMaintained: true, eolFrom: "2028-04-30" }] } },
+  deps: { versions: [{ versionKey: { name: "zod", version: "4.0.0" }, isDefault: true }] },
+  docker: { name: "alpine", images: [{ architecture: "amd64" }] },
+  datacite: { data: [{ attributes: { titles: [{ title: "Example research data" }], doi: "10.1234/example" } }] },
   quakes: { features: [{ properties: { place: "Pacific Ocean", mag: 4.3, time: 0 } }] },
 };
-test("new catalog advertises 22 distinct public services and both existing servers", async () => {
+test("new catalog advertises 27 distinct public services and both existing servers", async () => {
   const { publicConnectors } = await import("../lib/ether-mcp-catalog.ts");
-  assert.equal(publicConnectors.length, 22);
-  assert.equal(new Set(publicConnectors.map(c => c.id)).size, 22);
-  assert.equal(new Set(publicConnectors.map(c => new URL(c.endpoint(c.sample)).hostname)).size, 22);
+  assert.equal(publicConnectors.length, 27);
+  assert.equal(new Set(publicConnectors.map(c => c.id)).size, 27);
+  assert.equal(new Set(publicConnectors.map(c => new URL(c.endpoint(c.sample)).hostname)).size, 27);
   assert.deepEqual(Object.keys(fixtures).sort(), publicConnectors.map(c => c.id).sort());
   const output = await reply(parse("/mcp"), AbortSignal.timeout(1000), async () => assert.fail("catalog must not fetch"));
-  assert.match(output.reply, /24 connections/);
+  assert.match(output.reply, /29 connections/);
   assert.match(output.reply, /\/github commits/);
   for (const c of publicConnectors) assert.ok(output.reply.includes("/mcp " + c.id + " " + c.sample));
 });

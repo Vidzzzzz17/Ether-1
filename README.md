@@ -96,17 +96,17 @@ In the chat composer, send `/mcp` for a list. Try:
 - `/github issue 12`: read an Ether-01 public issue by number.
 - `/docs architecture` or `/docs qwen`: read a pinned project-doc excerpt with its source.
 
-The catalog contains 24 built-in read-only MCP servers: GitHub and Project Docs
-plus 22 independent public sources. Try `/mcp npm zod`, `/mcp maven junit:junit`,
+The catalog contains 29 built-in read-only MCP servers: GitHub and Project Docs
+plus 27 independent public sources. Try `/mcp npm zod`, `/mcp maven junit:junit`,
 `/mcp hf Qwen3.5-2B`, `/mcp crossref attention is all you need`, or
 `/mcp worldbank IND`. Run `/mcp` for every command and its example. If a
 source command has no lookup term, it runs the example.
 
 | Category | Sources |
 | --- | --- |
-| Packages | npm, PyPI, crates.io, Go Module Proxy, RubyGems, Packagist, NuGet, Maven Central, Hex, Homebrew, CocoaPods |
-| Coding and models | Hugging Face, GitLab, Stack Overflow, Hacker News |
-| Research and reference | Wikipedia, Wikidata, Open Library, Crossref, Research Organization Registry |
+| Packages | npm, PyPI, crates.io, Go Module Proxy, RubyGems, Packagist, NuGet, Maven Central, Hex, Homebrew, CocoaPods, deps.dev, Docker Hub |
+| Coding and models | Hugging Face, GitLab, Stack Overflow, Hacker News, MDN Web Docs, endoflife.date |
+| Research and reference | Wikipedia, Wikidata, Open Library, Crossref, Research Organization Registry, DataCite |
 | Public data | World Bank, USGS Earthquakes |
 
 The backend opens a real MCP SDK client session with only the selected built-in
@@ -116,6 +116,19 @@ timeout and response cap. Only the lookup term goes to the selected public API;
 do not enter sensitive terms. No chat history, attachments, or tool output is
 sent to any model provider. There are no write, shell, arbitrary URL, or file
 tools. Public APIs can throttle or be temporarily unavailable. Normal model
-routing and model weights are unchanged; commands are explicit, not automatic.
+routing and model weights are unchanged.
+
+In the protected preview, try the **Agent** button or type these in chat:
+
+- `/agent compare Node.js and Python support dates`
+- `/agent find fetch on MDN and look up zod on npm`
+- `/agent check the latest commits then show the architecture`
+
+Agent mode validates the entire request before it runs anything, makes up to
+three named read-only lookups, shows progress and reports failed steps
+separately from verified results. Independent lookups run in parallel; use
+`then` for ordered requests. This is app-level routing, not Qwen selecting
+or chaining tools. It does not send tool results to the model or to another
+source. Unsupported or ambiguous requests show examples instead of guessing.
 
 Run the MCP tests with Node 24: `cd web && node --test tests/mcp.test.mjs`.

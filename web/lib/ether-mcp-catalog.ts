@@ -130,4 +130,38 @@ export const publicConnectors: readonly Connector[] = [
       const date = typeof t === "number" && Number.isFinite(t) && Math.abs(t) < 8.64e15 ? new Date(t).toISOString() : "";
       return line(p?.place, typeof p?.mag === "number" ? "M" + p.mag : "", date);
     }) },
+  { id: "mdn", label: "MDN Web Docs", group: "Coding and models", description: "Web API and CSS reference search", sample: "fetch", pattern: words,
+    endpoint: q => url("https://developer.mozilla.org/api/v1/search", { q, locale: "en-US" }),
+    project: d => lines(obj(d)?.documents, x => {
+      const path = typeof x.mdn_url === "string" && /^\/en-US\/docs\/[a-zA-Z0-9/_%-]+$/.test(x.mdn_url) ? x.mdn_url : "";
+      return line(x.title, x.summary) + (path ? " · https://developer.mozilla.org" + path : "");
+    }) },
+  { id: "lifecycle", label: "endoflife.date", group: "Coding and models", description: "Runtime release and end-of-support dates", sample: "nodejs", pattern: /^[a-z][a-z0-9-]{0,49}$/,
+    endpoint: q => "https://endoflife.date/api/v1/products/" + q + "/",
+    project: d => lines(obj(obj(d)?.result)?.releases, x => line(x.label, obj(x.latest)?.name,
+      x.isEol === true ? "end of life" : x.isMaintained === true ? "maintained" : "",
+      typeof x.eolFrom === "string" ? "support ends " + x.eolFrom : "")) },
+  { id: "deps", label: "deps.dev", group: "Packages", description: "npm package default version and publication date", sample: "zod",
+    pattern: /^(?:@[a-z0-9][a-z0-9._-]{0,25}\/)?[a-z0-9][a-z0-9._-]{0,49}$/i,
+    endpoint: q => "https://api.deps.dev/v3/systems/npm/packages/" + enc(q),
+    project: d => {
+      const x = obj(d);
+      if (!Array.isArray(x?.versions)) throw new Error("Unexpected source format");
+      const row = x.versions.map(obj).find(v => v?.isDefault === true);
+      const key = obj(row?.versionKey);
+      return row ? one(key?.name, key?.version, row.publishedAt, row.isDeprecated === true ? "deprecated" : "") : [];
+    } },
+  { id: "docker", label: "Docker Hub", group: "Packages", description: "Public container image tag and supported architectures", sample: "node:alpine",
+    pattern: /^[a-z0-9][a-z0-9_-]{0,25}(?:\/[a-z0-9][a-z0-9_-]{0,25})?:[a-zA-Z0-9][a-zA-Z0-9_.-]{0,23}$/,
+    endpoint: q => { const [image, tag] = q.split(":"); const [owner, repo] = image.includes("/") ? image.split("/") : ["library", image];
+      return "https://hub.docker.com/v2/namespaces/" + owner + "/repositories/" + repo + "/tags/" + tag; },
+    project: (d, q) => {
+      const x = obj(d);
+      return one(x?.name, q, x?.last_updated,
+        [...new Set(arr(x?.images).map(obj).map(i => text(i?.architecture)).filter(arch => arch && arch !== "unknown"))].slice(0, 8).join(", "));
+    } },
+  { id: "datacite", label: "DataCite", group: "Research and reference", description: "Research datasets and resources by title", sample: "machine learning", pattern: words,
+    endpoint: q => url("https://api.datacite.org/dois", { query: q, "page[size]": "3" }),
+    project: d => lines(obj(d)?.data, x => { const a = obj(x.attributes);
+      return line(obj(first(a?.titles))?.title, a?.doi, a?.publicationYear, obj(a?.types)?.resourceTypeGeneral); }) },
 ];

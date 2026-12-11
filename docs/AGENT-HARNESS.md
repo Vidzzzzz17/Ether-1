@@ -1,16 +1,18 @@
-# Ether-01 runtime agent harness
+# Edith 1 runtime agent harness
 
-This is the chat runtime, not the [model evaluation harness](https://github.com/vidit5791/Ether-1/blob/feature/ether-01-model-harness/docs/MODEL-HARNESS.md).
-It is available only in the protected preview when `ETHER_ENABLE_READ_ONLY_MCP=1`.
+Edith 1 is the agent and tool runtime. Ether‑01 is a separate model. This is the chat runtime, not the [model evaluation harness](https://github.com/vidit5791/Ether-1/blob/feature/ether-01-model-harness/docs/MODEL-HARNESS.md).
+It has its own workspace at `/edith`, available only in the protected preview when `ETHER_ENABLE_READ_ONLY_MCP=1`.
 
 ## Try it
 
-- `/agent research CSS container queries` checks two public sources and seeks
+- `/edith research CSS container queries` checks two public sources and seeks
   an independent backup only if evidence is missing.
-- `/agent research Azure App Service deployment slots` checks the official
+- `/edith research Azure App Service deployment slots` checks the official
   Microsoft Learn MCP with a fixed public-search fallback.
-- `/agent check the latest commits then show the architecture` runs the validated
+- `/edith check the latest commits then show the architecture` runs the validated
   public GitHub and Project Docs reads in order.
+
+Messages in the dedicated workspace automatically use Edith, so the slash prefix is optional there. The old `/agent` command is an alias.
 
 ## Runtime and hooks
 
@@ -34,7 +36,7 @@ It is available only in the protected preview when `ETHER_ENABLE_READ_ONLY_MCP=1
 
 ## Optional Qwen planner
 
-On explicit `/agent research <public topic>` requests, an already-configured
+On explicit `/edith research <public topic>` requests, an already-configured
 Qwen bridge can choose one existing workflow ID. The bridge needs
 `ETHER_QWEN_PIPELINE_URL` and `ETHER_QWEN_SERVICE_TOKEN` on the protected preview.
 The planner sees the public topic and fixed choices, not the chat history,

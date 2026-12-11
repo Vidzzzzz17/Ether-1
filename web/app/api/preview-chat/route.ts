@@ -1,7 +1,8 @@
-import { isAgentRequest, planAgent, planResearch, researchTopic, runAgent } from "@/lib/ether-agent";
-import type { AgentPlanner } from "@/lib/ether-agent";
-import { MAX_AGENT_STEPS } from "@/lib/ether-agent-harness";
-import type { AgentEvent } from "@/lib/ether-agent-harness";
+import { edithBody, isPublicToolRequest } from "@/lib/edith-commands";
+import { isAgentRequest, planAgent, planResearch, researchTopic, runAgent } from "@/lib/edith-agent";
+import type { AgentPlanner } from "@/lib/edith-agent";
+import { MAX_AGENT_STEPS } from "@/lib/edith-harness";
+import type { AgentEvent } from "@/lib/edith-harness";
 import { McpLookupError, mcpPreviewEnabled, parseMcpCommand, previewMcpReply } from "@/lib/ether-mcp";
 import { pilotConfigured, requireInferenceAccess } from "@/lib/inference-access";
 import { previewEnabled, samePreviewOrigin } from "@/lib/preview-access";
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
   if (Number(request.headers.get("content-length")) > sizeLimit) return fail(413, "This draft is too long.");
   const reader = request.body?.getReader();
   if (!reader) return fail(400, "Enter a message.");
-  let payload: { message?: unknown; history?: unknown; document?: unknown; stream?: boolean };
+  let payload: { workspace?: unknown; message?: unknown; history?: unknown; document?: unknown; stream?: boolean };
   try {
     const decoder = new TextDecoder();
     let body = "", bytes = 0;
@@ -64,6 +65,8 @@ export async function POST(request: Request) {
   const access=await requireInferenceAccess(request,"chat");
   if ("response" in access) return access.response;
   const id = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() || "preview";
+  if (payload.workspace === "edith" && !isPublicToolRequest(message))
+    return fail(400, "The Edith 1 workspace only accepts research and public tool requests.");
   const agent = isAgentRequest(message);
   const agentEnabled = agent && access.mode === "preview" && mcpPreviewEnabled();
   const plan = agentEnabled ? planAgent(message) : undefined;
@@ -73,6 +76,12 @@ export async function POST(request: Request) {
     if (access.mode !== "preview" || !mcpPreviewEnabled()) return fail(404, "Agent mode isn't enabled here.");
     if (payload.document !== undefined) return fail(400, "Remove the attachment before running a public Agent lookup.");
     const noStore = { "Cache-Control": "no-store" };
+    if (/^(?:who are you|what are you|what is edith(?: 1)?|identity)[?.!]?$/i.test(edithBody(message))) {
+      return Response.json({
+        reply: "I’m Edith 1, the agent workspace and tool runtime. Ether-01 is a separate model that can help choose a plan when connected. I use approved public tools and show what ran.",
+        artifacts: [], route: ["Edith 1 · Built-in identity"],
+      }, { headers: noStore });
+    }
     const runRuntime = async (signal: AbortSignal, progress: (status: string) => void): Promise<PreviewReply> => {
       // Only explicit public research can invoke a planner, and only on the
       // existing authorized Qwen bridge. No normal-chat fallback model is used.

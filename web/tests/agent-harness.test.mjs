@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { executeHarness, makeStep } from "../lib/ether-agent-harness.ts";
-import { parsePlannerChoice, planResearch, researchTopic } from "../lib/ether-agent.ts";
+import { executeHarness, makeStep } from "../lib/edith-harness.ts";
+import { parsePlannerChoice, planResearch, researchTopic } from "../lib/edith-agent.ts";
 import { McpLookupError, previewMcpReply } from "../lib/ether-mcp.ts";
 
 const signal = () => AbortSignal.timeout(4000);

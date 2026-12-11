@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isAgentRequest, planAgent, runAgent } from "../lib/ether-agent.ts";
+import { isAgentRequest, planAgent, runAgent } from "../lib/edith-agent.ts";
 import { McpLookupError, previewMcpReply } from "../lib/ether-mcp.ts";
 
 test("plain-English requests select only named MCP commands", () => {

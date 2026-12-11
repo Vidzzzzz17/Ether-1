@@ -118,17 +118,17 @@ sent to any model provider. There are no write, shell, arbitrary URL, or file
 tools. Public APIs can throttle or be temporarily unavailable. Normal model
 routing and model weights are unchanged.
 
-In the protected preview, try the **Agent** button or type these in chat:
+In the protected preview, open **Edith 1** at `/edith`. Edith 1 is the agent workspace; Ether‑01 remains the separate model. In Ether chat, these commands open the same read-only runtime:
 
-- `/agent compare Node.js and Python support dates`
-- `/agent check CSS grid compatibility` (Web Platform Status and MDN)
-- `/agent how do I configure Azure App Service deployment slots?`
-- `/agent evaluate the npm package zod`
-- `/agent research CSS container queries`
-- `/agent find fetch on MDN and look up zod on npm`
-- `/agent check the latest commits then show the architecture`
+- `/edith compare Node.js and Python support dates`
+- `/edith check CSS grid compatibility` (Web Platform Status and MDN)
+- `/edith how do I configure Azure App Service deployment slots?`
+- `/edith evaluate the npm package zod`
+- `/edith research CSS container queries`
+- `/edith find fetch on MDN and look up zod on npm`
+- `/edith check the latest commits then show the architecture`
 
-Agent mode validates the entire request before it runs anything, makes up to
+Edith 1 validates the entire request before it runs anything, makes up to
 three named read-only lookups, shows progress and reports failed steps
 separately from verified results. Independent lookups run in parallel; use
 `then` for ordered requests. For supported tasks, it selects sources from the goal without needing tool names.
@@ -137,7 +137,7 @@ if the official MCP returns no references or is unavailable. Only a fixed
 fallback may run; results never decide what to call. Explicit research can
 optionally ask a configured Qwen bridge to select a predefined read-only
 workflow. There is no free-form tool execution, and results are never fed
-into the planner. See the [Agent runtime harness and hooks](docs/AGENT-HARNESS.md)
+into the planner. See the [Edith 1 runtime harness and hooks](docs/AGENT-HARNESS.md)
 for guardrails and configuration. Unsupported or ambiguous requests show
 examples instead of guessing.
 

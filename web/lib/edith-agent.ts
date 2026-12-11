@@ -1,22 +1,23 @@
-import { executeHarness, makeStep as step } from "./ether-agent-harness.ts";
-import type { AgentEvent, AgentPlan, AgentStep as Step } from "./ether-agent-harness.ts";
+import { edithBody, isEdithRequest } from "./edith-commands.ts";
+import { executeHarness, makeStep as step } from "./edith-harness.ts";
+import type { AgentEvent, AgentPlan, AgentStep as Step } from "./edith-harness.ts";
 import { previewMcpReply } from "./ether-mcp.ts";
 import { isPublicTopic } from "./ether-mcp-remote.ts";
 import type { PreviewReply } from "./preview-stream";
 
 const help = [
-  "Agent mode runs up to three read-only public lookups. It doesn't use private accounts or run code.",
-  "Try: /agent compare Node.js and Python support dates",
-  "Try: /agent check CSS grid compatibility",
-  "Try: /agent find fetch on MDN and look up zod on npm",
-  "Try: /agent check the latest commits then show the architecture",
-  "Try: /agent how do I configure Azure App Service deployment slots?",
-  "Try: /agent evaluate the npm package zod",
-  "Try: /agent research CSS container queries",
-  "Agent selects sources for supported tasks. Use public search terms only; type /mcp to browse sources.",
+  "Edith 1 runs up to three read-only public lookups. It doesn't use private accounts or run code.",
+  "Try: /edith compare Node.js and Python support dates",
+  "Try: /edith check CSS grid compatibility",
+  "Try: /edith find fetch on MDN and look up zod on npm",
+  "Try: /edith check the latest commits then show the architecture",
+  "Try: /edith how do I configure Azure App Service deployment slots?",
+  "Try: /edith evaluate the npm package zod",
+  "Try: /edith research CSS container queries",
+  "Edith 1 selects sources for supported tasks. Use public search terms only; type /mcp to browse sources.",
 ].join("\n");
 
-export const isAgentRequest = (s: string) => /^\/agent(?:\s|$)/i.test(s);
+export const isAgentRequest = isEdithRequest;
 const aliases: [string, RegExp][] = [
   ["mdn", /^(?:mdn(?: web docs)?)$/i], ["npm", /^npm$/i], ["pypi", /^pypi$/i],
   ["crates", /^crates(?:\.io)?$/i], ["maven", /^maven(?: central)?$/i],
@@ -84,7 +85,7 @@ function inferredPlan(body: string): AgentPlan | undefined {
 
 export function planAgent(message: string): AgentPlan | undefined {
   if (!isAgentRequest(message) || message.length > 330 || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(message)) return;
-  const body = message.replace(/^\/agent\s*/i, "").trim().replace(/[?!]+$/, "");
+  const body = edithBody(message).trim().replace(/[?!]+$/, "");
   let mode: AgentPlan["mode"] = "parallel";
   let found: (Step | undefined)[];
   const comparison = /^compare (.+?) (?:and|vs\.?|with) (.+?) support dates$/i.exec(body);
@@ -116,7 +117,8 @@ type Workflow = typeof researchWorkflows[number];
 export type AgentPlanner = (topic: string, signal: AbortSignal) => Promise<string>;
 
 export function researchTopic(message: string): string | undefined {
-  const topic = /^\/agent research (.{2,77})$/i.exec(message.trim())?.[1].trim();
+  if (!isEdithRequest(message)) return;
+  const topic = /^research (.{2,77})$/i.exec(edithBody(message))?.[1].trim();
   if (!topic || !isPublicTopic(topic)) return;
   return topic;
 }

@@ -23,3 +23,23 @@
   .chat-column{min-height:0}
   .show-mobile-canvas .canvas-column{grid-column:1}
 }
+
+/* Edith is a separate preview workspace, not a new name for the Ether model. */
+.edith-inline-link{text-decoration:none}
+.edith-shell{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh;background:#f8f9f6;color:#30382f}
+.edith-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px clamp(16px,5vw,72px);background:#fcfcfa;border-bottom:1px solid var(--line)}
+.edith-header h1{margin:3px 0 0;font:500 25px Georgia,serif}
+.edith-actions{display:flex;align-items:center;gap:8px}
+.edith-thread{overflow:auto;width:min(100%,780px);margin:0 auto;padding:16px clamp(14px,4vw,34px)}
+.edith-intro{min-height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:24px 8px}
+.edith-intro h2{font:400 clamp(28px,5vw,42px) Georgia,serif;margin:14px 0 8px}
+.edith-intro>p{font-size:13px;line-height:1.6;max-width:440px;color:#5f695b;margin:0 0 18px}
+.edith-intro .suggestions{width:min(100%,450px)}
+.edith-exchange{margin:8px 0 18px}
+.edith-exchange .message-body{overflow-wrap:anywhere}
+.edith-document{margin-top:12px;color:#52634d;font-size:12px}
+.edith-document p{white-space:pre-wrap;overflow-wrap:anywhere}
+.edith-entry{width:min(100%,780px);margin:0 auto;padding:0 clamp(14px,4vw,34px) env(safe-area-inset-bottom,0px)}
+.edith-entry .composer{margin-inline:0}
+.edith-entry .fine-print{margin:7px 0 10px}
+@media(max-width:460px){.edith-header h1{font-size:21px}.edith-actions{gap:4px}.edith-actions .mode-button{padding-inline:6px}.edith-intro{padding-top:16px}}

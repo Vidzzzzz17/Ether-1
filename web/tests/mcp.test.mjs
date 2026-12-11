@@ -69,7 +69,7 @@ test("commit lookup returns only checked fixed-repository links", async () => {
 const fixtures = {
   npm: { name: "zod", version: "4.0.0" },
   pypi: { info: { name: "requests", version: "2.32.0" } },
-  crates: { crate: { name: "serde", max_stable_version: "1.0.0" } },
+  crates: { crates: [{ name: "serde", max_stable_version: "1.0.0" }] },
   go: { Version: "v0.45.0" },
   rubygems: { name: "jekyll", version: "4.4.1" },
   packagist: { results: [{ name: "monolog/monolog" }] },

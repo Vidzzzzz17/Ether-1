@@ -83,6 +83,26 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             s.execute("calculate",{"op":"multiply","a":10000000000,"b":1},None)
 
+    def test_note_search_is_read_only_and_authoritative(self):
+        s = Session()
+        for name, content in (("Ideas","Straße research"),("ROADMAP","home"),("Unrelated","nothing")):
+            s.execute("note_write", {"name":name,"text":content}, lambda *_:True)
+        snapshot = dict(s.notes)
+        def forbid(*_):
+            self.fail("Explicit search needs no inference or approval")
+        def search(query):
+            import json
+            return s.turn("Find", forbid, forbid, emit=lambda _:None,
+                          override=json.dumps({"tool":"note_search","args":{"query":query}}))
+        self.assertEqual(search("STRASSE"), 'Matching session notes: ["Ideas"]')
+        self.assertEqual(search("road"), 'Matching session notes: ["ROADMAP"]')
+        self.assertEqual(search("not here"), 'Matching session notes: []')
+        self.assertEqual(s.notes, snapshot)
+        for query in ("", " " * 4, "x" * 101, 3):
+            with self.assertRaises(ValueError):
+                search(query)
+        self.assertEqual(Session().execute("note_search", {"query":"Ideas"}, None)["names"], [])
+
     def test_word_count(self):
         self.assertEqual(Session().execute("word_count",{"text":"three simple words"},None)["words"],3)
 

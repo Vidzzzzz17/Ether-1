@@ -1,0 +1,37 @@
+name: Local text preview
+on:
+  push:
+    branches: [feature/local-text-preview-no-ollama]
+    paths: ['local_text_preview.py', 'test_local_text_preview.py', '.github/workflows/local-text-preview.yml']
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest -v test_local_text_preview
+  real-windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python local_text_preview.py install
+      - run: python local_text_preview.py status
+      - shell: pwsh
+        run: |
+          $ether = python local_text_preview.py chat --profile ether "What is 2 + 2? Reply only with the number."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ether | Write-Output
+          if ($ether[0] -notmatch 'Ether-01 local text preview' -or $ether[-1].Trim() -ne '4') { throw 'Ether real answer failed' }
+          $edith = python local_text_preview.py chat --profile edith "What is 3 + 3? Reply only with the number."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $edith | Write-Output
+          if ($edith[0] -notmatch 'Edith 1 local text preview' -or $edith[-1].Trim() -ne '6') { throw 'Edith real answer failed' }

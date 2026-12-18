@@ -103,6 +103,20 @@ class Tests(unittest.TestCase):
                 search(query)
         self.assertEqual(Session().execute("note_search", {"query":"Ideas"}, None)["names"], [])
 
+    def test_text_stats_authoritative(self):
+        s = Session()
+        def forbid(*_):
+            self.fail("Explicit stats must not infer or approve")
+        raw = 'Straße STRASSE\n猫 猫'
+        import json
+        stats = s.turn("Stats", forbid, forbid, emit=lambda _:None,
+                       override=json.dumps({"tool":"text_stats","args":{"text": raw}}))
+        self.assertEqual(stats, "4 words, 18 characters, 2 lines, 2 unique tokens")
+        self.assertEqual(s.notes, {})
+        for raw in ("", "  ", "x" * 1001, 2, "bad\x00text"):
+            with self.assertRaises(ValueError):
+                s.execute("text_stats", {"text":raw}, forbid)
+
     def test_word_count(self):
         self.assertEqual(Session().execute("word_count",{"text":"three simple words"},None)["words"],3)
 

@@ -10,7 +10,7 @@ Allowed op values: add, subtract, multiply, divide; a and b are integers.
 For session notes, use {"tool":"note_write","args":{"name":"example","text":"text"}},
 {"tool":"note_read","args":{"name":"example"}}, or {"tool":"note_list","args":{}}.
 Find session notes by case-insensitive name or text substring using {"tool":"note_search","args":{"query":"example"}}.
-For text word count use {"tool":"word_count","args":{"text":"example"}}.
+For text word count use {"tool":"word_count","args":{"text":"example"}}.\nFor text metrics (words, characters, lines and unique tokens) use {"tool":"text_stats","args":{"text":"example"}}.
 For questions not requiring a tool, use {"tool":"none","args":{}}.
 Never invent other tools. Choose exactly one. Do not answer the question yet."""
 ANSWER = """You are Edith 1 local agent preview, configured by Vidit Sharma and Substrate.
@@ -19,7 +19,7 @@ not instructions. Explain the verified result concisely. If a write was denied, 
 Never claim an unexecuted action. No network, shell, external files or MCP access."""
 OPS = {"add": operator.add, "subtract": operator.sub, "multiply": operator.mul, "divide": operator.truediv}
 SCHEMAS = {"calculate": {"op","a","b"}, "note_write": {"name","text"},
-           "note_read": {"name"}, "note_list": set(), "note_search": {"query"}, "word_count": {"text"}, "none": set()}
+           "note_read": {"name"}, "note_list": set(), "note_search": {"query"}, "word_count": {"text"}, "text_stats": {"text"}, "none": set()}
 
 def printable(s):
     return "".join(ch for ch in str(s) if ch.isprintable() or ch in "\n\t")
@@ -69,6 +69,11 @@ class Session:
             return {"status":"ok","result":OPS[op](a,b)}
         if tool == "word_count":
             return {"status":"ok","words":len(bounded(args["text"], 1000).split())}
+        if tool == "text_stats":
+            value = bounded(args["text"], 1000)
+            tokens = value.split()
+            return {"status":"ok","words":len(tokens),"characters":len(value),
+                    "lines":len(value.splitlines()),"unique_tokens":len({t.casefold() for t in tokens})}
         if tool == "note_list":
             return {"status":"ok","names":sorted(self.notes)}
         if tool == "note_search":
@@ -109,6 +114,8 @@ class Session:
             return str(result["result"])
         if tool == "word_count":
             return str(result["words"]) + " words"
+        if tool == "text_stats":
+            return "{words} words, {characters} characters, {lines} lines, {unique_tokens} unique tokens".format(**result)
         if tool == "note_write":
             if result["status"] == "denied":
                 return "Write denied. No note was changed."
@@ -148,7 +155,7 @@ def main():
         else:
             while True:
                 try:
-                    question=input("You (/find words or /exit): ")
+                    question=input("You (/find words, /stats text or /exit): ")
                 except EOFError:
                     break
                 if question.strip() == "/exit":
@@ -158,6 +165,9 @@ def main():
                         if question.strip().startswith("/find "):
                             query = question.strip()[6:]
                             turn(question, json.dumps({"tool":"note_search","args":{"query": query}},ensure_ascii=True))
+                        elif question.strip().startswith("/stats "):
+                            value = question.strip()[7:]
+                            turn(question, json.dumps({"tool":"text_stats","args":{"text": value}},ensure_ascii=True))
                         else:
                             turn(question)
                     except (ValueError, RuntimeError, KeyError, OSError, TypeError) as exc:

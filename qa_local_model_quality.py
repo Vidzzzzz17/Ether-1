@@ -33,6 +33,22 @@ for label,profile,prompt,judge in tests:
   results.append(result)
   print(json.dumps(result,ensure_ascii=True),flush=True)
 report={"model":rt.MODEL,"runtime":"llama.cpp b13435 Windows CPU","passed":sum(r["passed"] for r in results),"total":len(results),"tests":results,"note":"Small exact-match synthetic smoke, not a broad benchmark; errors and formatting mismatches count as failed."}
+# Compare documented two-model option and constrained JSON on observed quality gaps.
+import ether_local_pipeline as pipe
+follow=[]
+try:
+  started=time.monotonic()
+  reply=rt.model_chat(root, tests[4][2], "ether", json_mode=True)
+  follow.append({"test":"json_constrained","answer":reply,"passed":is_json(reply),"seconds":round(time.monotonic()-started,2)})
+except Exception as err: follow.append({"test":"json_constrained","passed":False,"error":str(err)})
+try:
+  rt.install(root, (rt.GENERAL_ASSET,))
+  started=time.monotonic()
+  reply=pipe.pipeline(tests[3][2], lambda model,prompt,instruction,json_mode:rt.model_chat(root,prompt,"ether",instruction=instruction,json_mode=json_mode,model=model),emit=lambda _:None)
+  follow.append({"test":"coding_two_model","answer":reply,"passed":coding(reply),"seconds":round(time.monotonic()-started,2)})
+except Exception as err: follow.append({"test":"coding_two_model","passed":False,"error":str(err)})
+for r in follow: print("FOLLOWUP "+json.dumps(r,ensure_ascii=True),flush=True)
+report["followup"]=follow
 Path("local-model-quality.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 print(f'QUALITY_RESULT {report["passed"]}/{report["total"]}',flush=True)
 if not any("answer" in r for r in results): raise SystemExit("No actual model completion")

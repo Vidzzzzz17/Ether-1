@@ -1,0 +1,24 @@
+name: Local CPU model synthetic quality smoke
+on:
+  push:
+    branches: [qa/local-model-multi-task-check]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest -v test_local_text_preview test_ether_local_pipeline test_edith_local_agent
+      - run: python qa_local_model_quality.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-model-quality
+          path: local-model-quality.json
+          if-no-files-found: warn
+          retention-days: 7

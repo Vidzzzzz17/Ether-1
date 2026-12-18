@@ -1,0 +1,77 @@
+name: Standalone Ether two-model pipeline and Edith
+on:
+  push:
+    branches: [feature/local-text-preview-no-ollama]
+    paths: ['ether_local_pipeline.py','.github/workflows/windows-ether-pipeline.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest -v test_local_text_preview test_edith_local_agent test_ether_local_pipeline
+      - run: python -m pip install pyinstaller==6.22.3
+      - run: python -m PyInstaller --onefile --console --clean --name Substrate-Local-Preview-x64 local_preview_windows.py
+      - shell: pwsh
+        run: |
+          $exe = Resolve-Path dist/Substrate-Local-Preview-x64.exe
+          & $exe --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe install
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe status
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $e = & $exe ether "What is 2 + 2? Reply only with the number."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $e | Write-Output
+          if ($e[0] -notmatch 'Ether-01 local text preview' -or $e[-1].Trim() -ne '4') { throw 'Ether reply failed' }
+          $d = & $exe edith "What is 3 + 3? Reply only with the number."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $d | Write-Output
+          if ($d[0] -notmatch 'Edith 1 local text preview' -or $d[-1].Trim() -ne '6') { throw 'Edith reply failed' }
+          $a = & $exe agent "Multiply 17 by 19 using the calculate tool."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $a | Write-Output
+          if (($a -join ' ') -notmatch '"result": 323' -or $a[-1] -notmatch '323') { throw 'Agent result failed' }
+          & $exe ether-pipeline-install
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe ether-pipeline-status
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $explanation = & $exe ether-pipeline "Explain why a square has four equal sides. One short sentence."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $explanation | Write-Output
+          if (($explanation -join ' ') -notmatch 'Route: explanation' -or ($explanation -join ' ') -notmatch 'Draft completed' -or ($explanation -join ' ') -notmatch 'Review completed' -or $explanation[-1] -notmatch '(four|4)' -or $explanation[-1] -notmatch 'equal') { throw 'Explanation pipeline failed' }
+          $code = & $exe ether-pipeline "Write a Python expression for the rectangle area given width w and height h. Return only the expression."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $code | Write-Output
+          if (($code -join ' ') -notmatch 'Route: coding' -or ($code -join ' ') -notmatch 'Draft completed' -or ($code -join ' ') -notmatch 'Review completed' -or ($code -join ' ') -notmatch '(w\s*\*\s*h|h\s*\*\s*w)') { throw 'Coding pipeline failed' }
+          $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLower()
+          "$hash  Substrate-Local-Preview-x64.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-local-preview-exe
+          path: |
+            dist/Substrate-Local-Preview-x64.exe
+            dist/SHA256SUMS.txt
+          retention-days: 3
+          if-no-files-found: error
+  owner-draft:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-local-preview-exe
+      - run: sha256sum -c SHA256SUMS.txt
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "local-preview-windows-${GITHUB_SHA:0:12}" --repo "$GH_REPO" --target "$GITHUB_SHA" --draft --prerelease --title "Substrate Local Preview + Ether two-model pipeline (Windows x64, owner review)" --notes "Unsigned owner review console EXE. Verified real Windows model install and both text profiles plus Edith tool inference. No model weights in executable or Git. Explicit install; status; ether; edith; agent commands. Ether local two-model general/coder pipeline verified for coding and explanation. Not the larger hosted pipeline or full MCP runtime. See docs/WINDOWS-LOCAL-PREVIEW.md at the source commit. Python PSF license; PyInstaller GPL with distribution exception. Model and llama.cpp downloaded separately." Substrate-Local-Preview-x64.exe SHA256SUMS.txt

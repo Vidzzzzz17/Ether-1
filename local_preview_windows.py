@@ -5,6 +5,7 @@ import os
 import sys
 import local_text_preview
 import edith_local_agent
+import ether_local_pipeline
 
 def main():
     parser = argparse.ArgumentParser(description="Substrate local model previews (Windows x64; no Ollama)")
@@ -14,10 +15,16 @@ def main():
     commands.add_parser("ether", help="Ether-01 single-model text preview").add_argument("prompt")
     commands.add_parser("edith", help="Edith 1 single-model text preview").add_argument("prompt")
     commands.add_parser("agent", help="Edith 1 local tool agent preview").add_argument("question", nargs="?")
+    commands.add_parser("ether-pipeline-install", help="Explicit install of both Ether pipeline models")
+    commands.add_parser("ether-pipeline-status", help="Verify both Ether pipeline models")
+    commands.add_parser("ether-pipeline", help="Ether-01 local two-model pipeline").add_argument("prompt")
     args = parser.parse_args()
     if os.name == "nt" and getattr(sys, "frozen", False):
         # Use default Windows DLL search for the external pinned llama.cpp server.
         ctypes.windll.kernel32.SetDllDirectoryW(None)
+    if args.mode.startswith("ether-pipeline"):
+        sys.argv = [sys.argv[0]] + (["chat", "--", args.prompt] if args.mode == "ether-pipeline" else [args.mode.removeprefix("ether-pipeline-")])
+        return ether_local_pipeline.main()
     if args.mode in ("install", "status"):
         sys.argv = [sys.argv[0], args.mode]
         return local_text_preview.main()

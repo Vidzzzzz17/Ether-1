@@ -22,6 +22,10 @@ ASSETS = (
     ("llama-b13435-bin-win-cpu-x64.zip", "https://github.com/ggml-org/llama.cpp/releases/download/b13435/llama-b13435-bin-win-cpu-x64.zip", "370cb8d2d0c1735a5fb83eec6d4a6916f39566b9fbb864baee9f0d409b47189c", 512 * 1024**2),
     (MODEL + ".gguf", "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/" + MODEL + ".gguf", "cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046", 1_300_000_000),
 )
+GENERAL_MODEL = "qwen2.5-1.5b-instruct-q4_k_m"
+GENERAL_ASSET = (GENERAL_MODEL + ".gguf",
+    "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/dd26da440ef0330c47919d1ecae0966d24022222/" + GENERAL_MODEL + ".gguf",
+    "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e", 1_300_000_000)
 PROFILES = {
     "ether": "Ether-01 local text preview (single model; not the multi-model pipeline)",
     "edith": "Edith 1 local text preview (single model; no MCP or agent tools)",
@@ -91,9 +95,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise RuntimeError("Unexpected local model redirect.")
 
 
-def install(root):
+def install(root, assets=ASSETS):
     opener = urllib.request.build_opener(PinnedRedirect())
-    for asset in ASSETS:
+    for asset in assets:
         filename, url, _, maximum = asset
         dest = root / filename
         try:
@@ -163,11 +167,14 @@ def local_request(opener, origin, route, key=None, payload=None, timeout=2):
         return read_json(response)
 
 
-def model_chat(root, prompt, profile, *, instruction=None, json_mode=False):
+def model_chat(root, prompt, profile, *, instruction=None, json_mode=False, model=MODEL):
     instruction = instruction or system_prompt(profile)
     if not prompt.strip() or len(prompt) > 4000:
         raise ValueError("Enter a question of 1–4000 characters.")
-    for asset in ASSETS:
+    if model not in (MODEL, GENERAL_MODEL):
+        raise ValueError("Unsupported local model")
+    weights = ASSETS[1] if model == MODEL else GENERAL_ASSET
+    for asset in (ASSETS[0], weights):
         try:
             verify(root / asset[0], asset)
         except FileNotFoundError as e:
@@ -179,8 +186,8 @@ def model_chat(root, prompt, profile, *, instruction=None, json_mode=False):
             port = s.getsockname()[1]
         key = secrets.token_hex(32)
         origin = "http://127.0.0.1:" + str(port)
-        args = [str(exe), "--model", str(root / ASSETS[1][0]), "--host", "127.0.0.1", "--port", str(port),
-                "--api-key", key, "--alias", MODEL, "--ctx-size", "8192", "--parallel", "1",
+        args = [str(exe), "--model", str(root / weights[0]), "--host", "127.0.0.1", "--port", str(port),
+                "--api-key", key, "--alias", model, "--ctx-size", "8192", "--parallel", "1",
                 "--threads", str(max(1, min((os.cpu_count() or 2) - 1, 8))), "--n-gpu-layers", "0", "--no-webui"]
         systemroot = os.environ.get("SystemRoot", r"C:\Windows")
         env = dict(SystemRoot=systemroot, WINDIR=systemroot, PATH=str(Path(systemroot) / "System32"),
@@ -196,7 +203,7 @@ def model_chat(root, prompt, profile, *, instruction=None, json_mode=False):
                     raise RuntimeError("Local model failed to start.")
                 try:
                     models = local_request(opener, origin, "/v1/models", key)
-                    if not any(item.get("id") == MODEL for item in models.get("data", [])):
+                    if not any(item.get("id") == model for item in models.get("data", [])):
                         continue
                     try:
                         local_request(opener, origin, "/v1/models")
@@ -209,12 +216,12 @@ def model_chat(root, prompt, profile, *, instruction=None, json_mode=False):
             else:
                 raise RuntimeError("Local model startup timed out.")
             response = local_request(opener, origin, "/v1/chat/completions", key, {
-                "model": MODEL, "stream": False, "temperature": 0.1, "max_tokens": 320,
+                "model": model, "stream": False, "temperature": 0.1, "max_tokens": 320,
                 "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": prompt}],
                 **({"response_format": {"type": "json_object"}} if json_mode else {}),
             }, timeout=180)
             choice = response["choices"][0]
-            if response.get("model") != MODEL:
+            if response.get("model") != model:
                 raise RuntimeError("Unexpected response model.")
             if choice.get("finish_reason") != "stop":
                 raise RuntimeError("Local model response incomplete; try a shorter question.")

@@ -1,0 +1,51 @@
+name: Edith offline Android companion preview
+on:
+  push:
+    branches: [feature/edith-android-tools]
+    paths: ['android-companion/**','.github/workflows/edith-android-companion.yml']
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle --no-daemon assembleDebug assembleDebugAndroidTest
+        working-directory: android-companion
+      - name: Install exact APK and test offline tools and homescreen widget
+        run: |
+          mkdir -p verified-apk
+          cp android-companion/app/build/outputs/apk/debug/app-debug.apk verified-apk/Edith-Offline-Companion-0.1.0.apk
+          bash android-companion/verify-android.sh verified-apk/Edith-Offline-Companion-0.1.0.apk android-companion/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          cd verified-apk
+          sha256sum Edith-Offline-Companion-0.1.0.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-android-companion
+          path: verified-apk/
+          if-no-files-found: error
+  owner-draft:
+    needs: android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-android-companion
+      - run: sha256sum -c SHA256SUMS.txt
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "edith-offline-android-${GITHUB_SHA:0:12}" --repo "$GH_REPO" --target "$GITHUB_SHA" --draft --prerelease --title "Edith Offline Companion 0.1.0 (Android owner review)" --notes "Debug-signed owner review APK. Android 15 emulator installed exact APK and exercised the calculator, text metrics UI and an actual homescreen AppWidgetHost shortcut. No Android model inference, Ollama, cloud, external storage or network permission. Desktop Ether/Edith models unchanged. Not a public stable release." Edith-Offline-Companion-0.1.0.apk SHA256SUMS.txt

@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+ android:layout_width="match_parent" android:layout_height="match_parent"
+ android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_box">
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FCF8F0" android:textSize="16sp" android:text="EDITH 1 · OFFLINE TOOLS"/>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+  <Button android:id="@+id/widget_calc" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="Calculate"/>
+  <Button android:id="@+id/widget_stats" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="Text stats"/>
+ </LinearLayout>
+</LinearLayout>

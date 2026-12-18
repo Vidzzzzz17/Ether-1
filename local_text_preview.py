@@ -163,8 +163,8 @@ def local_request(opener, origin, route, key=None, payload=None, timeout=2):
         return read_json(response)
 
 
-def model_chat(root, prompt, profile):
-    instruction = system_prompt(profile)
+def model_chat(root, prompt, profile, *, instruction=None, json_mode=False):
+    instruction = instruction or system_prompt(profile)
     if not prompt.strip() or len(prompt) > 4000:
         raise ValueError("Enter a question of 1–4000 characters.")
     for asset in ASSETS:
@@ -211,6 +211,7 @@ def model_chat(root, prompt, profile):
             response = local_request(opener, origin, "/v1/chat/completions", key, {
                 "model": MODEL, "stream": False, "temperature": 0.1, "max_tokens": 320,
                 "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": prompt}],
+                **({"response_format": {"type": "json_object"}} if json_mode else {}),
             }, timeout=180)
             choice = response["choices"][0]
             if response.get("model") != MODEL:

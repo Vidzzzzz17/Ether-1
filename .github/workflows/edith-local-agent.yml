@@ -1,0 +1,32 @@
+name: Edith local agent preview
+on:
+  push:
+    branches: [feature/local-text-preview-no-ollama]
+    paths: ['edith_local_agent.py','test_edith_local_agent.py','local_text_preview.py','.github/workflows/edith-local-agent.yml']
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest -v test_local_text_preview test_edith_local_agent
+  windows-agent:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python local_text_preview.py install
+      - shell: pwsh
+        run: |
+          $result = python edith_local_agent.py "Multiply 17 by 19 using the calculate tool."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $result | Write-Output
+          if (($result -join " ") -notmatch '"result": 323') { throw "Actual tool result missing" }
+          if ($result[-1] -notmatch '323') { throw "Model did not use verified result" }

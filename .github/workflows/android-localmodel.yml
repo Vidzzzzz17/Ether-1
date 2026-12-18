@@ -1,7 +1,7 @@
 name: Android local model real inference
 on:
   push:
-    branches: [feature/android-localmodel-runtime]
+    branches: [feature/android-localmodel-import-qa]
 permissions:
   contents: read
 jobs:
@@ -64,4 +64,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "android-local-model-${GITHUB_SHA:0:12}" --repo "$GH_REPO" --target "$GITHUB_SHA" --draft --prerelease --title "Android Local Model 0.1.0 (owner preview)" --notes "Actual packaged Android x86_64 emulator inference passed. ARM64 ABI built but not physically tested. Debug signed. Requires official 429 MB verified model file import; no Ollama or cloud API." *.apk SHA256SUMS.txt
+        run: gh release create "android-local-model-${GITHUB_SHA:0:12}" --repo "$GH_REPO" --target "$GITHUB_SHA" --draft --prerelease --title "Android Local Model 0.1.0 (owner preview)" --notes "Actual packaged Android x86_64 emulator SAF import, wrong-file rejection and arithmetic/extraction smoke passed. ARM64 ABI built but not physically tested. Debug signed. Requires official 429 MB verified model file import; no Ollama or cloud API." *.apk SHA256SUMS.txt

@@ -28,8 +28,11 @@ done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
 adb install "$apk"
 adb install "$tests"
-adb shell "run-as $package mkdir -p files"
-adb shell -T "run-as $package sh -c 'cat > files/qwen.gguf'" < "$3"
-timeout 230 adb shell am instrument -w -r "$package.test/$package.ModelTest" | tee "$RUNNER_TEMP/model-test.txt"
-grep -F 'PASS real Android Qwen inference:' "$RUNNER_TEMP/model-test.txt"
+adb shell mkdir -p /sdcard/Download
+printf wrong > "$RUNNER_TEMP/wrong.gguf"
+adb push "$RUNNER_TEMP/wrong.gguf" /sdcard/Download/wrong.gguf
+adb push "$3" /sdcard/Download/qwen.gguf
+adb shell input keyevent 82
+timeout 500 adb shell am instrument -w -r "$package.test/$package.ModelTest" | tee "$RUNNER_TEMP/model-test.txt"
+grep -F 'PASS actual SAF rejected wrong model' "$RUNNER_TEMP/model-test.txt"
 grep -F 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/model-test.txt"

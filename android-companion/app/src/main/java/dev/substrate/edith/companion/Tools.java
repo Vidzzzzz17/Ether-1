@@ -26,13 +26,24 @@ final class Tools {
     if(raw.codePointCount(0,raw.length())>1000 || raw.trim().isEmpty()) throw new IllegalArgumentException("Enter up to 1,000 non-empty text characters.");
     if(raw.codePoints().anyMatch(c->Character.isISOControl(c)&&c!='\n'&&c!='\r'&&c!='\t')) throw new IllegalArgumentException("Control characters are not supported.");
     int chars=raw.codePointCount(0,raw.length());
-    String trimmed=raw.replaceAll("(?U)^\\s+|\\s+$","");
-    if(trimmed.isEmpty()) throw new IllegalArgumentException("Enter non-empty text.");
-    String[] words=trimmed.split("(?U)\\s+");
+    int words=0;
     Set<String> unique=new HashSet<>();
-    for(String w:words)unique.add(w.toLowerCase(Locale.ROOT));
-    String[] lines=raw.split("\\R",-1);
-    int lineCount=lines.length-((lines.length>1&&lines[lines.length-1].isEmpty())?1:0);
-    return words.length+" words · "+chars+" characters · "+lineCount+" lines · "+unique.size()+" unique tokens";
+    StringBuilder token=new StringBuilder();
+    int lineCount=0;
+    boolean ended=false, previousCR=false;
+    for (int pos=0;pos<raw.length();) {
+      int cp=raw.codePointAt(pos);pos+=Character.charCount(cp);
+      if(Character.isWhitespace(cp)||Character.isSpaceChar(cp)) {
+        if(token.length()>0){words++;unique.add(token.toString().toLowerCase(Locale.ROOT));token.setLength(0);}
+      } else token.appendCodePoint(cp);
+      boolean separator=cp=='\n'||cp=='\r'||cp==0x2028||cp==0x2029;
+      if(separator && !(cp=='\n'&&previousCR))lineCount++;
+      previousCR=cp=='\r';
+      ended=separator;
+    }
+    if(token.length()>0){words++;unique.add(token.toString().toLowerCase(Locale.ROOT));}
+    if(words==0) throw new IllegalArgumentException("Enter non-empty text.");
+    if(!ended)lineCount++;
+    return words+" words · "+chars+" characters · "+lineCount+" lines · "+unique.size()+" unique tokens";
   }
 }

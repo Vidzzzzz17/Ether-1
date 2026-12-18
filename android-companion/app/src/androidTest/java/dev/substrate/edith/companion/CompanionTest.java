@@ -37,7 +37,7 @@ public class CompanionTest extends Instrumentation {
                 app.findViewById(R.id.stats_tab).performClick();
                 ((EditText)app.findViewById(R.id.text_input)).setText("one ONE\n猫");
                 app.findViewById(R.id.run).performClick();
-                check(((TextView)app.findViewById(R.id.output)).getText().toString().equals("3 words · 9 characters · 2 lines · 2 unique tokens"),"Unicode stats UI");
+                check(((TextView)app.findViewById(R.id.output)).getText().toString().equals("3 words · 9 characters · 2 lines · 2 unique tokens"),"Unicode stats UI: "+((TextView)app.findViewById(R.id.output)).getText());
             });
             check(!java.util.Arrays.asList(ctx.getPackageManager().getPackageInfo(ctx.getPackageName(),android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions==null?new String[0]:ctx.getPackageManager().getPackageInfo(ctx.getPackageName(),android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions).contains("android.permission.INTERNET"),"network permission absent");
             AppWidgetManager mgr=AppWidgetManager.getInstance(ctx);

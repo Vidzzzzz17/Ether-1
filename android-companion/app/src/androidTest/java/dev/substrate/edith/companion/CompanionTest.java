@@ -54,16 +54,18 @@ public class CompanionTest extends Instrumentation {
                 AppWidgetHostView view=h.createView(ctx,widgetId,widgetInfo);hostView.set(view);
                 app.setContentView(view);
             });
+            // Exercise real provider update through Android AppWidgetManager for the bound host ID.
+            new ToolsWidget().onUpdate(ctx,mgr,new int[]{widgetId});
             View widgetButton=null;
             for(int attempt=0;attempt<20;attempt++){
                 waitForIdleSync();
                 AtomicReference<View> button=new AtomicReference<>();
                 ui(()->button.set(hostView.get().findViewById(R.id.widget_calc)));
                 widgetButton=button.get();
-                if(widgetButton!=null)break;
+                if(widgetButton!=null && widgetButton.hasOnClickListeners())break;
                 Thread.sleep(300);
             }
-            check(widgetButton!=null,"widget actual RemoteViews rendered");
+            check(widgetButton!=null && widgetButton.hasOnClickListeners(),"widget actual updated RemoteViews rendered with pending intent");
             final View chosen=widgetButton;
             ui(()->{check(chosen.performClick(),"widget click");});
             boolean routed=false;

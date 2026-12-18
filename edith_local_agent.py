@@ -29,7 +29,15 @@ def bounded(s, limit):
     return s
 
 def plan_load(raw):
-    obj = json.loads(raw)
+    bounded(raw, 8192)
+    def unique_pairs(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError("Duplicate key in tool plan")
+            obj[key] = value
+        return obj
+    obj = json.loads(raw, object_pairs_hook=unique_pairs)
     if not isinstance(obj, dict) or set(obj) != {"tool","args"}:
         raise ValueError("Invalid tool plan")
     tool, args = obj["tool"], obj["args"]
@@ -77,8 +85,26 @@ class Session:
         tool, args = plan_load(raw)
         result = self.execute(tool, args, approve)
         emit("Verified tool output: " + json.dumps({"tool":tool,"result":result}, ensure_ascii=True))
-        prompt = json.dumps({"question":question,"tool":tool,"result":result}, ensure_ascii=False)
-        return ask(prompt, ANSWER, False)
+        # Do not ask the model to reinterpret authoritative tool outcomes.
+        # An inference-generated summary could fabricate an unapproved write
+        # or change a correct arithmetic result. Only ordinary chat needs
+        # a second model call.
+        if result["status"] == "no_tool":
+            prompt = json.dumps({"question": question, "tool": tool, "result": result}, ensure_ascii=False)
+            return ask(prompt, ANSWER, False)
+        if tool == "calculate":
+            return str(result["result"])
+        if tool == "word_count":
+            return str(result["words"]) + " words"
+        if tool == "note_write":
+            if result["status"] == "denied":
+                return "Write denied. No note was changed."
+            return "Saved session note: " + result["saved"]
+        if tool == "note_read":
+            return "Note not found." if result["status"] == "not_found" else result["text"]
+        if tool == "note_list":
+            return "Session notes: " + json.dumps(result["names"], ensure_ascii=True)
+        raise ValueError("Unknown tool result")
 
 def approve(name, value):
     print("Proposed write to disposable in-memory session note:", json.dumps({"name":name,"text":value},ensure_ascii=True))

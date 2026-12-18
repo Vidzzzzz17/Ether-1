@@ -14,7 +14,9 @@ def main():
     commands.add_parser("status", help="Verify installed runtime and model")
     commands.add_parser("ether", help="Ether-01 single-model text preview").add_argument("prompt")
     commands.add_parser("edith", help="Edith 1 single-model text preview").add_argument("prompt")
-    commands.add_parser("agent", help="Edith 1 local tool agent preview").add_argument("question", nargs="?")
+    agent = commands.add_parser("agent", help="Edith 1 local tool agent preview")
+    agent.add_argument("question", nargs="?")
+    agent.add_argument("--tool-plan", help="Explicit tool JSON (writes still require approval)")
     commands.add_parser("ether-pipeline-install", help="Explicit install of both Ether pipeline models")
     commands.add_parser("ether-pipeline-status", help="Verify both Ether pipeline models")
     commands.add_parser("ether-pipeline", help="Ether-01 local two-model pipeline").add_argument("prompt")
@@ -31,7 +33,7 @@ def main():
     if args.mode in ("ether", "edith"):
         sys.argv = [sys.argv[0], "chat", "--profile", args.mode, "--", args.prompt]
         return local_text_preview.main()
-    sys.argv = [sys.argv[0]] + (["--", args.question] if args.question else [])
+    sys.argv = [sys.argv[0]] + (["--tool-plan", args.tool_plan] if args.tool_plan is not None else []) + (["--", args.question] if args.question else [])
     return edith_local_agent.main()
 
 if __name__ == "__main__":

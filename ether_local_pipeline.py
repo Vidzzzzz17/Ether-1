@@ -1,6 +1,7 @@
 """Ether-01 local two-model pipeline, distinct from Edith and larger hosted pipeline."""
 import argparse
 import json
+import re
 import local_text_preview as rt
 
 ROUTER = """You are the planning stage of Ether-01 local two-model preview.
@@ -35,13 +36,23 @@ def pipeline(question, chat, emit=print):
             raise ValueError("Invalid routing plan; no fallback used.")
         bounded(plan["guidance"],500)
         return plan
+    # Explicit code requests have an unambiguous local route; never execute model instructions.
+    explicit_code=bool(re.search(r"\b(?:python|javascript|typescript|java|rust|sql|c\+\+)\b.{0,50}\b(?:expression|function|code|query|program|snippet)\b|\b(?:write|implement|generate)\b.{0,40}\b(?:code|function|program|expression|query)\b",question,re.I))
     # A malformed plan is not executed. One retry is visible and stays on the same model.
     raw=chat(rt.GENERAL_MODEL,question,ROUTER,True)
     try:
         plan=parse_plan(raw)
     except (TypeError,ValueError):
         emit("Routing plan invalid; retrying local planner once.")
-        plan=parse_plan(chat(rt.GENERAL_MODEL,question,ROUTER+" Return only the valid two-field JSON object.",True))
+        try:
+            plan=parse_plan(chat(rt.GENERAL_MODEL,question,ROUTER+" Return only the valid two-field JSON object.",True))
+        except (TypeError,ValueError):
+            if not explicit_code: raise
+            emit("Planner format invalid twice; using explicit local coding route.")
+            plan={"route":"coding","guidance":"Follow the original code request and check arithmetic operator precedence."}
+    if explicit_code and plan["route"]!="coding":
+        emit("Explicit coding request: correcting the local planner route.")
+        plan={"route":"coding","guidance":"Follow the original code request and check arithmetic operator precedence."}
     emit("Route: " + plan["route"] + " | verified model: " + rt.GENERAL_MODEL)
     draft = bounded(chat(rt.MODEL,json.dumps({"question":question,"plan":plan},ensure_ascii=False),SPECIALIST,False),2000)
     emit("Draft completed | verified model: " + rt.MODEL)

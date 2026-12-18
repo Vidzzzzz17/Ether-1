@@ -1,0 +1,67 @@
+name: Android local model real inference
+on:
+  push:
+    branches: [feature/android-localmodel-runtime]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Free disposable runner storage
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sudo rm -rf /usr/share/dotnet /opt/ghc
+          df -h
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build actual pinned native ABIs
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          SDKM="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n1)"
+          "$SDKM" --install 'ndk;27.2.12479018'
+          bash android-localmodel/build-native.sh
+      - name: Compile application and instrumentation
+        run: gradle --no-daemon assembleDebug assembleDebugAndroidTest
+        working-directory: android-localmodel
+      - name: Download and verify actual Qwen model
+        run: |
+          curl --fail --location --retry 2 --max-time 600 --output "$RUNNER_TEMP/qwen.gguf" https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/6dd44a1/qwen2.5-0.5b-instruct-q4_0.gguf
+          echo "7671c0c304e6ce5a7fc577bcb12aba01e2c155cc2efd29b2213c95b18edaf6ed  $RUNNER_TEMP/qwen.gguf" | sha256sum -c -
+      - name: Test actual APK native model inference
+        run: |
+          mkdir verified-apk
+          cp android-localmodel/app/build/outputs/apk/debug/app-debug.apk verified-apk/Substrate-Local-Model-Android-0.1.0.apk
+          unzip -l verified-apk/*.apk | grep -F 'lib/arm64-v8a/libsubstrate_model.so'
+          unzip -l verified-apk/*.apk | grep -F 'lib/x86_64/libsubstrate_model.so'
+          bash android-localmodel/verify-android.sh verified-apk/*.apk android-localmodel/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/qwen.gguf"
+          cd verified-apk && sha256sum *.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-local-model-apk
+          path: verified-apk/
+          if-no-files-found: error
+  owner:
+    needs: android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-local-model-apk
+      - run: sha256sum -c SHA256SUMS.txt
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "android-local-model-${GITHUB_SHA:0:12}" --repo "$GH_REPO" --target "$GITHUB_SHA" --draft --prerelease --title "Android Local Model 0.1.0 (owner preview)" --notes "Actual packaged Android x86_64 emulator inference passed. ARM64 ABI built but not physically tested. Debug signed. Requires official 429 MB verified model file import; no Ollama or cloud API." *.apk SHA256SUMS.txt

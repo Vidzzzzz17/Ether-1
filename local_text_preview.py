@@ -242,6 +242,7 @@ def main():
     sub.add_parser("status", help="Verify the shared local model cache.")
     chat = sub.add_parser("chat", help="Generate a local text reply from a single model.")
     chat.add_argument("--profile", required=True, choices=PROFILES)
+    chat.add_argument("--json", action="store_true", help="Request and validate a JSON object.")
     chat.add_argument("prompt")
     args = parser.parse_args()
     try:
@@ -254,7 +255,9 @@ def main():
                 verify(root / asset[0], asset)
             print("Verified local model runtime and weights available.")
         else:
-            result = model_chat(root, args.prompt, args.profile)
+            result = model_chat(root, args.prompt, args.profile, json_mode=args.json)
+            if args.json and not isinstance(json.loads(result),dict):
+                raise ValueError("Expected a JSON object; no fallback used.")
             print(PROFILES[args.profile])
             print("Underlying model:", MODEL)
             # Never emit terminal escape sequences or other non-printing model content.

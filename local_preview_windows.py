@@ -12,8 +12,10 @@ def main():
     commands = parser.add_subparsers(dest="mode", required=True)
     commands.add_parser("install", help="Explicit first-time model download (~1.12 GB)")
     commands.add_parser("status", help="Verify installed runtime and model")
-    commands.add_parser("ether", help="Ether-01 single-model text preview").add_argument("prompt")
-    commands.add_parser("edith", help="Edith 1 single-model text preview").add_argument("prompt")
+    for profile, name in (("ether","Ether-01"),("edith","Edith 1")):
+        text_mode=commands.add_parser(profile, help=name+" single-model text preview")
+        text_mode.add_argument("--json", action="store_true", help="Request and validate a JSON object.")
+        text_mode.add_argument("prompt")
     agent = commands.add_parser("agent", help="Edith 1 local tool agent preview")
     agent.add_argument("question", nargs="?")
     agent.add_argument("--tool-plan", help="Explicit tool JSON (writes still require approval)")
@@ -31,7 +33,7 @@ def main():
         sys.argv = [sys.argv[0], args.mode]
         return local_text_preview.main()
     if args.mode in ("ether", "edith"):
-        sys.argv = [sys.argv[0], "chat", "--profile", args.mode, "--", args.prompt]
+        sys.argv = [sys.argv[0], "chat", "--profile", args.mode] + (["--json"] if args.json else []) + ["--", args.prompt]
         return local_text_preview.main()
     sys.argv = [sys.argv[0]] + (["--tool-plan", args.tool_plan] if args.tool_plan is not None else []) + (["--", args.question] if args.question else [])
     return edith_local_agent.main()

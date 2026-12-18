@@ -14,6 +14,14 @@ class PipelineTests(unittest.TestCase):
     def test_bad_router_fails_closed(self):
         with self.assertRaises(ValueError):
             p.pipeline("hi",lambda *_:'{"route":"shell","guidance":"x"}',emit=lambda x:None)
+    def test_invalid_plan_retries_once_same_model(self):
+        calls=[]; events=[]
+        def chat(model,prompt,instruction,json_mode):
+            calls.append((model,json_mode))
+            return ['{"route":"coding","route":"explanation","guidance":"x"}','{"route":"coding","guidance":"Check arithmetic."}',"(a+b)/2","(a+b)/2"][len(calls)-1]
+        self.assertEqual(p.pipeline("mean",chat,emit=events.append),"(a+b)/2")
+        self.assertEqual([x[0] for x in calls],[rt.GENERAL_MODEL,rt.GENERAL_MODEL,rt.MODEL,rt.GENERAL_MODEL])
+        self.assertIn("retrying local planner once",events[0])
     def test_specialist_failure_no_fallback(self):
         calls=[]
         def chat(model,*args):

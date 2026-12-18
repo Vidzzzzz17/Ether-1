@@ -1,8 +1,6 @@
 name: Standalone Windows local preview
 on:
-  push:
-    branches: [feature/local-text-preview-no-ollama]
-    paths: ['local_preview_windows.py','.github/workflows/windows-local-preview.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -49,6 +47,7 @@ jobs:
           retention-days: 3
           if-no-files-found: error
   owner-draft:
+    if: github.sha == '8e090d2c358a62cbe56629ee172985d6a80ab766'
     needs: package
     runs-on: ubuntu-latest
     permissions:

@@ -1,0 +1,31 @@
+name: Ether OAuth route QA
+on:
+  push:
+    branches: [feature/ether-edith-oauth]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://localhost:4590
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: fixture-public-key
+      NEXT_PUBLIC_ETHER_OAUTH_GOOGLE: "1"
+      NEXT_PUBLIC_ETHER_OAUTH_GITHUB: "1"
+      ETHER_OAUTH_ORIGIN: http://localhost:4591
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - run: node tests/oauth-routes.test.mjs
+      - run: node --test tests/agent.test.mjs tests/mcp.test.mjs tests/preview.test.mjs tests/canvas-export.test.mjs tests/agent-deadline.test.mjs

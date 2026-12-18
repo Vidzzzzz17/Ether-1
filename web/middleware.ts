@@ -9,6 +9,8 @@ export async function middleware(request: NextRequest) {
   const supabase = createServerClient(url, key, {
     cookies: { getAll: () => request.cookies.getAll(), setAll: (values) => { values.forEach(({ name, value }) => request.cookies.set(name, value)); response = NextResponse.next({ request }); values.forEach(({ name, value, options }) => response.cookies.set(name, value, options)); } },
   });
+  // PKCE start/callback routes manage and write their own session cookies.
+  if (request.nextUrl.pathname.startsWith("/auth/oauth/")) return response;
   const { data: { user } } = await supabase.auth.getUser();
   if (!user && request.nextUrl.pathname === "/") return NextResponse.redirect(new URL("/auth", request.url));
   if (user && request.nextUrl.pathname === "/auth") return NextResponse.redirect(new URL("/", request.url));

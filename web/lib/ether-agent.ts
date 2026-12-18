@@ -88,23 +88,51 @@ export function planAgent(message: string): AgentPlan | undefined {
 
 type Outcome = { result: PreviewReply } | { reason: string };
 type Runner = typeof previewMcpReply;
+
+// AbortSignal alone is cooperative. The server must still finish its response
+// when a connector stalls or resolves after cancellation. Keep the signal
+// passed to the connector, settle the enclosing promise on abort, and consume
+// late success/failure without publishing stale results.
+function boundedLookup<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stopped = () => reject(signal.reason ?? new Error("Lookup stopped"));
+    if (signal.aborted) { stopped(); return; }
+    signal.addEventListener("abort", stopped, { once: true });
+    Promise.resolve().then(() => {
+      if (signal.aborted) throw signal.reason ?? new Error("Lookup stopped");
+      return run();
+    }).then(value => {
+      signal.removeEventListener("abort", stopped);
+      if (signal.aborted) stopped();
+      else resolve(value);
+    }, error => {
+      signal.removeEventListener("abort", stopped);
+      reject(error);
+    });
+  });
+}
 export async function runAgent(plan: AgentPlan | undefined, requestSignal: AbortSignal,
   progress: (text: string) => void = () => {}, run: Runner = previewMcpReply): Promise<PreviewReply> {
   if (!plan || !plan.steps.length || plan.steps.length > 3) return { reply: help, artifacts: [], route: ["Agent · No tools called"] };
   const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(18_000)]);
   let completed = 0;
+  const reportProgress = (text: string) => {
+    if (!signal.aborted) {
+      try { progress(text); } catch { /* Optional status delivery must not discard finished evidence. */ }
+    }
+  };
   const fetchStep = async (step: Step): Promise<Outcome> => {
     if (signal.aborted) return { reason: "Stopped before this lookup." };
-    try { return { result: await run(step.command, signal) }; }
+    try { return { result: await boundedLookup(signal, () => run(step.command, signal)) }; }
     catch (error) {
       return { reason: signal.aborted ? "Lookup window ended." :
         error instanceof McpLookupError ? error.message : "This lookup did not finish." };
     } finally {
       completed++;
-      if (!signal.aborted && completed < plan.steps.length) progress(completed + "/" + plan.steps.length + " lookups finished…");
+      if (completed < plan.steps.length) reportProgress(completed + "/" + plan.steps.length + " lookups finished…");
     }
   };
-  progress("Checking " + plan.steps.map(s => s.label.split(" · ")[0]).join(", ") + "…");
+  reportProgress("Checking " + plan.steps.map(s => s.label.split(" · ")[0]).join(", ") + "…");
   const outcomes: Outcome[] = [];
   if (plan.mode === "sequence") {
     for (const step of plan.steps) outcomes.push(await fetchStep(step));

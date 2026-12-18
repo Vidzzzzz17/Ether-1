@@ -201,3 +201,87 @@ class QwenPipelineTest(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertEqual(response.status_code, 429)
         self.assertEqual(response.headers.get("retry-after"), "21")
+
+
+    def test_specialist_model_metadata_must_match_configured_role(self):
+        for returned in (None, "", ROUTER, CODER, "Not-Qwen"):
+            with self.subTest(returned=returned):
+                def respond(body):
+                    if body["model"] == ROUTER:
+                        return '{"route":"general","review":false}'
+                    payload = {"choices": [{"message": {"content": "Untrusted answer."}, "finish_reason": "stop"}]}
+                    if returned is not None:
+                        payload["model"] = returned
+                    return httpx.Response(200, json=payload)
+                result, calls = self.invoke("Explain rain.", respond, service=True, authorization="Bearer "+TOKEN)
+                self.assertEqual(result.status_code, 502)
+                self.assertEqual(len(calls), 2)
+                self.assertNotIn("Untrusted answer", result.text)
+
+    def test_only_normal_text_completion_counts(self):
+        for reason in (None, "length", "content_filter", "tool_calls", "function_call", "unknown"):
+            with self.subTest(reason=reason):
+                def respond(body):
+                    if body["model"] == ROUTER:
+                        return '{"route":"general","review":false}'
+                    return httpx.Response(200, json={"model": GENERAL, "choices": [
+                        {"message": {"content": "Unfinished answer."}, "finish_reason": reason}
+                    ]})
+                result, _ = self.invoke("Explain rain.", respond)
+                self.assertEqual(result.status_code, 502)
+                self.assertNotIn("Unfinished answer", result.text)
+
+    def test_provider_case_variation_is_accepted_but_alias_is_not(self):
+        def respond(body):
+            if body["model"] == ROUTER:
+                return '{"route":"general","review":false}'
+            return httpx.Response(200, json={"model": GENERAL.lower(), "choices": [
+                {"message": {"content": "Complete answer."}, "finish_reason": "stop"}
+            ]})
+        result, _ = self.invoke("Explain rain.", respond)
+        self.assertEqual(result.status_code, 200)
+        self.assertIn("Explanation · "+GENERAL, result.json()["route"])
+
+    def test_router_wrong_model_is_not_claimed_as_real_router(self):
+        def respond(body):
+            if body["model"] == ROUTER:
+                return httpx.Response(200, json={"model": GENERAL, "choices": [
+                    {"message": {"content": '{"route":"mixed","review":true}'}, "finish_reason": "stop"}
+                ]})
+            return "A general answer."
+        result, calls = self.invoke("Explain rain.", respond)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual([c["model"] for c in calls], [ROUTER, GENERAL])
+        self.assertIn("Router · built-in fallback", result.json()["route"])
+        self.assertNotIn("Router · "+ROUTER, result.json()["route"])
+
+    def test_review_wrong_qwen_variant_cannot_replace_real_draft(self):
+        draft = "The answer is 42."
+        def respond(body):
+            if body["model"] == ROUTER:
+                return '{"route":"general","review":true}'
+            if "Review the candidate" in body["messages"][0]["content"]:
+                return httpx.Response(200, json={"model": CODER, "choices": [
+                    {"message": {"content": "Wrong model review."}, "finish_reason": "stop"}
+                ]})
+            return draft
+        result, calls = self.invoke("Explain the answer.", respond)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(result.json()["reply"], draft)
+        self.assertIn("Review · unavailable; specialist draft kept", result.json()["route"])
+
+    def test_long_complete_draft_is_not_truncated_in_review(self):
+        draft = ("Explanation. " * 1200) + "\nA final constraint."
+        self.assertGreater(len(draft), 14000)
+        def respond(body):
+            if body["model"] == ROUTER:
+                return '{"route":"general","review":true}'
+            if "Review the candidate" in body["messages"][0]["content"]:
+                self.fail("A truncated draft should not be sent to review")
+            return draft
+        result, calls = self.invoke("Explain rain.", respond)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result.json()["reply"], draft)
+        self.assertIn("Review · skipped because complete draft exceeds review limit", result.json()["route"])

@@ -12,7 +12,7 @@ Text prompt + bounded chat history
   → Static syntax check for fenced Python; show reply, code, and route in Canvas
 ```
 
-An ordinary question costs two model calls. A reviewed coding answer uses three. Mixed requests use up to four. A failed or malformed routing reply uses intent rules, except a provider rate limit stops the turn with its retry interval. If one mixed specialist is rate-limited, Ether 01 returns any surviving draft without another review call; if neither could answer, it preserves the retry interval. Otherwise, a failed review keeps the specialist draft and says so in the route. A review that drops nonempty Canvas code blocks or adds Python syntax failures also keeps the original draft. A failed specialist isn't silently replaced with a different family. Python syntax checks only parse the source; no generated code is executed or certified correct. Image, video, and voice are outside this text-only path.
+An ordinary question costs two model calls. A reviewed coding answer uses three. Mixed requests use up to four. A failed or malformed routing reply uses intent rules, except a provider rate limit stops the turn with its retry interval. If one mixed specialist is rate-limited, Ether 01 returns any surviving draft without another review call; if neither could answer, it preserves the retry interval. Otherwise, a failed review keeps the specialist draft and says so in the route. A review that drops nonempty Canvas code blocks or adds Python syntax failures also keeps the original draft. A missing or mismatched provider model ID is rejected, even if the replacement is another Qwen variant. The reported model must match the exact configured role ID (ignoring casing); configure the ID the provider actually reports. No aliases are inferred. A provider response must report a normal text finish reason of `stop`. Incomplete specialist answers cannot masquerade as complete; a failed router takes the documented built-in path and a failed review preserves the verified specialist draft. If a draft exceeds the 14,000-character review input bound, it is kept in full and the review is explicitly skipped instead of truncating its contents. These response metadata checks are not independent proof of model weights; a trusted provider is still required. A failed specialist isn't silently replaced with a different family. Python syntax checks only parse the source; no generated code is executed or certified correct. Image, video, and voice are outside this text-only path.
 
 ## Start with a provider that serves all three roles
 
@@ -26,8 +26,8 @@ Set server-only `QWEN_BASE_URL` to your authorized OpenAI-compatible HTTPS API (
 ## Verification
 
 ```sh
-cd api
-python -m unittest discover -s tests -v
+# Run from repository root so imports for both test styles resolve:
+PYTHONPATH=api:. python -m unittest discover -s api/tests -v
 ```
 
 Tests exercise Qwen provider contracts, routing, mixed turns, syntax checks, invalid/shut-off requests and quota errors. These use provider fixtures. Before rollout, run live general, code and mixed questions with the chosen hosted models, verify the returned model IDs, and check sustained latency and costs. No Ollama or on-device inference is required; no provider has been provisioned by this branch. Kernel's default remains unchanged.

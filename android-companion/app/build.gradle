@@ -1,0 +1,13 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'dev.substrate.edith.companion'
+ compileSdk 35
+ defaultConfig {
+  applicationId 'dev.substrate.edith.companion'
+  minSdk 26
+  targetSdk 34
+  versionCode 1
+  versionName '0.1.0-preview'
+  testInstrumentationRunner 'dev.substrate.edith.companion.CompanionTest'
+ }
+}

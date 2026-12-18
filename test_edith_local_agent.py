@@ -57,6 +57,25 @@ class Tests(unittest.TestCase):
         self.assertEqual(s.execute("note_read",{"name":"test"},None)["text"],"hello")
         self.assertEqual(Session().notes,{})
 
+    def test_deep_malformed_and_nonfinite_plans_rejected(self):
+        nested = '{"tool":"note_list","args":{"x":' + '[' * 1800 + '0' + ']' * 1800 + '}}'
+        for raw in (nested, '{"tool":"calculate","args":{"op":"add","a":NaN,"b":1}}',
+                    '{"tool":"calculate","args":{"op":"add","a":Infinity,"b":1}}'):
+            with self.assertRaises(ValueError):
+                plan_load(raw)
+
+    def test_write_requires_literal_approval_and_exact_schema(self):
+        s = Session()
+        args = {"name":"test","text":"hello"}
+        for approval in (None, False, lambda *_: "yes", lambda *_: 1, lambda *_: False):
+            self.assertEqual(s.execute("note_write",args,approval)["status"],"denied")
+            self.assertEqual(s.notes,{})
+        for tool, invalid in (("note_write",dict(args,extra=True)), ("note_list",{"x":1}), ([],{})):
+            with self.assertRaises(ValueError):
+                s.execute(tool,invalid,lambda *_:True)
+            self.assertEqual(s.notes,{})
+        self.assertEqual(s.execute("note_write",args,lambda *_:True)["status"],"ok")
+
     def test_reject_path_and_large_integer(self):
         s=Session()
         with self.assertRaises(ValueError):

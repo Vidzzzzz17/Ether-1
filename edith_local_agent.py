@@ -37,7 +37,12 @@ def plan_load(raw):
                 raise ValueError("Duplicate key in tool plan")
             obj[key] = value
         return obj
-    obj = json.loads(raw, object_pairs_hook=unique_pairs)
+    def reject_constant(_):
+        raise ValueError("Non-finite numbers are not valid tool arguments")
+    try:
+        obj = json.loads(raw, object_pairs_hook=unique_pairs, parse_constant=reject_constant)
+    except RecursionError:
+        raise ValueError("Tool plan nesting limit exceeded") from None
     if not isinstance(obj, dict) or set(obj) != {"tool","args"}:
         raise ValueError("Invalid tool plan")
     tool, args = obj["tool"], obj["args"]
@@ -50,6 +55,8 @@ class Session:
         self.notes = {}
 
     def execute(self, tool, args, approve):
+        if not isinstance(tool, str) or tool not in SCHEMAS or not isinstance(args, dict) or set(args) != SCHEMAS[tool]:
+            raise ValueError("Unknown tool or invalid arguments")
         if tool == "none":
             return {"status":"no_tool"}
         if tool == "calculate":
@@ -74,7 +81,7 @@ class Session:
         if name not in self.notes and len(self.notes) >= 10:
             raise ValueError("Session note limit reached")
         # Approval comes from the caller, never from model output.
-        if not approve(name, value):
+        if not callable(approve) or approve(name, value) is not True:
             return {"status":"denied"}
         self.notes[name] = value
         return {"status":"ok","saved":name}

@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'dev.substrate.localmodel.preview'
+ compileSdk 35
+ defaultConfig {
+ applicationId 'dev.substrate.localmodel.preview'
+ minSdk 26
+ targetSdk 34
+ versionCode 1
+ versionName '0.1.0-preview'
+ testInstrumentationRunner 'dev.substrate.localmodel.preview.ModelTest'
+ ndk { abiFilters 'arm64-v8a', 'x86_64' }
+ }
+}

@@ -13,7 +13,7 @@ public class ModelTest extends Instrumentation {
  ui(()->{check(((EditText)a.findViewById(R.id.prompt)).getText().toString().contains("2+2"),"prompt not displayed");check(((TextView)a.findViewById(R.id.answer)).getText().length()==0,"prompt auto executed");check(!a.findViewById(R.id.generate).isEnabled(),"generation available without weights");check(!a.findViewById(R.id.return_answer).isEnabled(),"early export");});
  check(c.getPackageManager().checkPermission("android.permission.INTERNET",c.getPackageName())==android.content.pm.PackageManager.PERMISSION_DENIED,"unexpected network permission");
  choose(a,"wrong.gguf");check(waitStatus(a,"Import failed","Official model").startsWith("Import failed"),"wrong file accepted");ui(()->check(!a.findViewById(R.id.generate).isEnabled(),"invalid weights activated"));
- choose(a,"qwen.gguf");check(waitStatus(a,"Import failed","Official model").startsWith("Official model"),"official import failed");
+ choose(a,"qwen.gguf");String imported=waitStatus(a,"Import failed","Official model");check(imported.startsWith("Official model"),"official import failed: "+imported);
  String math=generate(a,"What is 2+2? Reply with only the number.");check(math.matches("(?s).*\\b4\\b.*"),"arithmetic incorrect: "+math);
  String extraction=generate(a,"Extract only the fruit name from this sentence: I bought a banana at the shop.");check(extraction.toLowerCase(java.util.Locale.ROOT).contains("banana"),"extraction incorrect: "+extraction);
  b.putString("stream","PASS actual SAF rejected wrong model, verified official import, missing-model guard, no Internet, real arithmetic "+math+"; extraction "+extraction+"\n");finish(Activity.RESULT_OK,b);
